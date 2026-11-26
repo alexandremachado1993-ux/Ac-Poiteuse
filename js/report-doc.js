@@ -193,16 +193,21 @@ const ReportDoc = (() => {
         return pages;
     }
 
+    /* 4.7.6: "Excel import" tag of a month ("all" / "some" of its weeks come from an imported file) */
+    const importLabel = r => (r.imported === "all" ? t("week.imported") : r.imported === "some" ? t("week.importedPart") : "");
+    const importTag = r => (r.imported ? ' <span class="st imp">' + E(importLabel(r)) + "</span>" : "");
+
     /* Monthly table of one technician, with or without the weeks */
     function tablePages(m, p) {
         const weeks = !!m.parts.weeks;
         const groups = p.rows.map((r, i) => {
-            if (!weeks) return { height: MONTH, html: '<tr class="' + (i % 2 ? "alt" : "") + '"><td>' + E(cap(r.label)) + "</td>" + figures(r) + "</tr>" };
-            const rows = '<tr class="mrow"><td>' + E(cap(r.label)) + ' <span class="wn">' + E(t("rx.table.weeks", { n: String(r.weeks.length) })) + "</span></td>" + figures(r) + "</tr>" +
+            if (!weeks) return { height: MONTH, html: '<tr class="' + (i % 2 ? "alt" : "") + '"><td>' + E(cap(r.label)) + importTag(r) + "</td>" + figures(r) + "</tr>" };
+            const rows = '<tr class="mrow"><td>' + E(cap(r.label)) + ' <span class="wn">' + E(t("rx.table.weeks", { n: String(r.weeks.length) })) + "</span>" + importTag(r) + "</td>" + figures(r) + "</tr>" +
                 r.weeks.map(w => {
                     const s = ValidationPage.statusOf(w.record);
+                    /* 4.7.6: an imported week has no validation of the app: no "not sent yet", only the Excel tag */
                     return '<tr class="wrow"><td><span class="arrow">↳</span>' + E(t("sum.weekShort") + w.week) + ' <span class="wd">' + E(Utils.dateDmy(w.from).slice(0, 5) + " → " + Utils.dateDmy(w.to).slice(0, 5)) +
-                        '</span><span class="st ' + s[1] + '">' + E(s[0]) + "</span>" + (w.imported ? '<span class="st imp">' + E(t("week.imported")) + "</span>" : "") + "</td>" + figures(w) + "</tr>";
+                        "</span>" + (w.imported && !w.record ? "" : '<span class="st ' + s[1] + '">' + E(s[0]) + "</span>") + (w.imported ? '<span class="st imp">' + E(t("week.imported")) + "</span>" : "") + "</td>" + figures(w) + "</tr>";
                 }).join("");
             return { height: MONTH_WEEKS + r.weeks.length * WEEK, html: rows };
         }).concat([{ height: TOTAL, html: totalRow(p.total) }]);
@@ -211,7 +216,7 @@ const ReportDoc = (() => {
         return parts.map((rows, i) => page(m, t(weeks ? "rx.table.kickerWeeks" : "rx.table.kicker"), p.user.name,
             '<section class="tablesec"><h2>' + E(title) + " <small>" + E(p.user.name + (i ? " · " + t("rx.table.cont") : "")) + "</small></h2>" +
             '<table class="tbl' + (weeks ? " wk" : "") + '">' + headRow(t(weeks ? "rx.table.monthWeek" : "rep.month")) + "<tbody>" + rows.join("") + "</tbody></table>" +
-            (i === parts.length - 1 ? '<p class="note" style="margin-top:3mm">' + E(t("rep.info") + (weeks ? " " + t("rx.table.weeksNote") : "")) + "</p>" : "") + "</section>"));
+            (i === parts.length - 1 ? '<p class="note" style="margin-top:3mm">' + E(t("rep.info") + (weeks ? " " + t("rx.table.weeksNote") : "") + (p.rows.some(r => r.imported) ? " " + t("rep.importNote") : "")) + "</p>" : "") + "</section>"));
     }
 
     /* Team table only: one line per technician */
@@ -262,9 +267,10 @@ const ReportDoc = (() => {
     function tableRows(m, p) {
         const rows = [[bold(t(m.parts.weeks ? "rx.table.monthWeek" : "rep.month"))].concat(COLS.map(k => ({ v: t(TITLES[k]), bold: true, wrap: true })))], levels = [0];
         p.rows.forEach(r => {
-            rows.push([m.parts.weeks ? bold(cap(r.label)) : cap(r.label)].concat(COLS.map(k => num(r[k])))); levels.push(0);
+            const imp = importLabel(r) ? " · " + importLabel(r) : "";
+            rows.push([m.parts.weeks ? bold(cap(r.label) + imp) : cap(r.label) + imp].concat(COLS.map(k => num(r[k])))); levels.push(0);
             if (m.parts.weeks) r.weeks.forEach(w => {
-                rows.push(["   " + t("sum.weekShort") + w.week + " · " + Utils.dateDmy(w.from).slice(0, 5) + " → " + Utils.dateDmy(w.to).slice(0, 5) + " · " + ValidationPage.statusOf(w.record)[0] + (w.imported ? " · " + t("week.imported") : "")]
+                rows.push(["   " + t("sum.weekShort") + w.week + " · " + Utils.dateDmy(w.from).slice(0, 5) + " → " + Utils.dateDmy(w.to).slice(0, 5) + (w.imported && !w.record ? "" : " · " + ValidationPage.statusOf(w.record)[0]) + (w.imported ? " · " + t("week.imported") : "")]
                     .concat(COLS.map(k => num(w[k])))); levels.push(1);
             });
         });

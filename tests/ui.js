@@ -31,7 +31,7 @@ let files=[];const capture=b=>{files=[];b.w.eval("Utils").download=(c,n)=>files.
 (async()=>{try{
 // ================= TECHNICIAN =================
 let b=build("fr-FR");await sleep(50);expose(b.w);
-eq([!b.$("#login").hidden,b.$("#shell").hidden],[true,true],"sign-in alone before the shell");
+eq([!b.$("#login").hidden,b.$("#shell").hidden],[true,true],"sign-in alone before the shell");eq(text(b,".login-version"),"version "+b.w.eval("SettingsPage").APP_VERSION,"4.7.3: version on the sign-in screen");
 eq(b.$$("[data-user] .avatar").length,5,"accounts with avatars");eq(!!b.$("#lgLang"),true,"language selector on sign-in");
 await signIn(b,"Alexandre","123456",true);
 eq(b.$("#shell").hidden,false,"shell after sign-in");

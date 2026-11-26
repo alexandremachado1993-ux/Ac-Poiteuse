@@ -330,7 +330,7 @@ const DashboardPage = (() => {
                 UI.icon(ok ? "check" : c.level === "info" ? "moon" : "alert") + "</span><div><strong>" +
                 E(t(c.key, { day: LIMITS.dayH, week: LIMITS.weekH, rest: LIMITS.restH, meal: LIMITS.mealAfterH, open: LIMITS.openH })) + "</strong>" +
                 (c.who ? '<br><small class="muted">' + E(c.who) + "</small>" : "") + '</div><strong style="color:' + color + '">' + c.n + "</strong></li>";
-        }).join("") + "</ul>" + '<p class="info">' + E(t("dash.c.toConfirm")) + "</p>";
+        }).join("") + "</ul>";
     }
 
     /* Live card of a technician (dark hero) */

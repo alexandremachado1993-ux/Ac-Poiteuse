@@ -1168,17 +1168,34 @@ dialog.editor, dialog.sheet { border-radius: 16px; }
 #pfQuick h3 { font-size: var(--fs-sub); margin: var(--s-5) 0 var(--s-2); }
 @media (max-width: 1100px) { .st-columns { columns: 1; } }
 
-/* ---- on-screen keyboard of the sign-in (4.3.1, mock-up of 17/11/2026): digit pad, full width, wide 0 ---- */
-.keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: var(--s-4) 0 var(--s-2); user-select: none; -webkit-user-select: none; }
-.kp-key { display: grid; place-items: center; height: 48px; padding: 0; font: 600 1.125rem var(--font); color: var(--ink); background: var(--surface);
-    border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgba(17, 29, 45, .06); cursor: pointer;
-    transition: background-color var(--speed) var(--ease), border-color var(--speed) var(--ease); }
-.kp-wide { grid-column: span 2; }
-.kp-key:hover { border-color: #CDD1D8; background: var(--hover); }
-.kp-key:active { transform: scale(.97); background: var(--brand-soft); }
+/* ---- on-screen keyboard of the sign-in (4.3.1; 4.7.7: round, discreet keys like a phone dial) ---- */
+.keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; max-width: 230px; margin: var(--s-5) auto var(--s-2); user-select: none; -webkit-user-select: none; }
+.kp-key { display: grid; place-items: center; width: 54px; height: 54px; justify-self: center; padding: 0; border: 0; border-radius: 50%; background: rgba(17, 29, 45, .045);
+    font: 500 1.15rem var(--font); color: rgba(17, 29, 45, .72); cursor: pointer; transition: background-color .15s, transform .1s, color .15s; }
+.kp-key:hover { background: rgba(17, 29, 45, .085); color: var(--color-navy); }
+.kp-key:active { background: rgba(128, 31, 53, .14); color: var(--brand); transform: scale(.94); }
+.kp-key.kp-fn { background: transparent; color: rgba(17, 29, 45, .45); }
+.kp-key.kp-fn:hover { background: rgba(17, 29, 45, .06); }
 .kp-key .icon { width: 22px; height: 22px; }
-@media (max-height: 920px) { .keypad { gap: var(--s-2); margin-top: var(--s-3); } .kp-key { height: 44px; } .login-main { padding-bottom: var(--s-6); } }
-@media (max-width: 480px) { .keypad { gap: var(--s-2); } .kp-key { height: 44px; } }
+.kp-ghost { visibility: hidden; }
+@media (max-width: 480px) { .kp-key { width: 58px; height: 58px; } }
+@media (max-height: 920px) { .keypad { gap: var(--s-2) 14px; margin-top: var(--s-3); } .login-main { padding-bottom: var(--s-6); } }
+/* 4.7.7: the card narrows to the pad; profile -> password animation */
+.login-card { transition: max-width .38s cubic-bezier(.2, .8, .2, 1); }
+.login-card.narrow { max-width: 420px; }
+.pw-head { display: flex; align-items: center; gap: var(--s-4); margin-bottom: var(--s-4); }
+.pw-head .avatar { width: 56px; height: 56px; font-size: 1.05rem; will-change: transform; }
+.login-card .pw-head h2 { margin: 0; padding-top: 0; }
+.login-card .pw-head h2::before { display: none; }
+.pw-head small { display: block; margin-top: 2px; color: var(--muted); font: 500 var(--fs-small) var(--font); }
+.account-list .account { transition: opacity .22s ease, transform .22s ease, border-color .2s, background-color .2s, box-shadow .2s; }
+.leaving .account:not(.chosen) { opacity: 0; transform: translateY(10px); }
+.leaving .account.chosen { border-color: var(--brand); background: var(--brand-soft); transform: scale(1.015); }
+.leaving h2, .leaving .login-sub, .leaving .login-foot { opacity: 0; transition: opacity .18s ease; }
+.rise { opacity: 0; animation: rise .38s cubic-bezier(.2, .8, .2, 1) forwards; animation-delay: calc(var(--d, 0) * 1ms); }
+.kp-key.rise { animation-duration: .3s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rise { opacity: 1; animation: none; } .login-card { transition: none; } }
 /* password field with its eye button (show / hide) */
 .pw-field { position: relative; display: block; }
 .pw-field input { padding-right: 48px; }
@@ -1454,13 +1471,11 @@ label.check.rx-sub { padding-left: var(--s-6); color: var(--muted); }
 .timer-card.hero::after { opacity: .55; }
 .client-row select { display: block; width: 100%; }
 .ring-pct { font-size: .625rem; font-weight: 700; color: var(--muted); }
-
 /* 4.7.2: "My week" as high as the clock card — the bars take the free height (no empty bottom) */
 .clock-hero > .card { display: flex; flex-direction: column; }
 #ckSummary { flex: 1; display: flex; flex-direction: column; }
 .ck-bars { flex: 1; display: flex; flex-direction: column; margin-top: var(--s-4); }
 .ck-bars .wk-bars { flex: 1; }
-
 /* 4.7.3: version on the sign-in screen — bottom right, centred on the company logo line */
 .login-version { position: absolute; z-index: 1; right: clamp(var(--s-8), 3vw, var(--s-10)); bottom: clamp(var(--s-8), 3vw, var(--s-10)); height: 36px; margin: 0;
     display: flex; align-items: center; color: rgba(255, 255, 255, .55); font: 500 var(--fs-caption) var(--font); letter-spacing: .02em; }

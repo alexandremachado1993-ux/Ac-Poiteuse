@@ -31,7 +31,7 @@ const Welcome = (() => {
         ["bell", "intro.validation.title", "intro.validation.text"],
         ["settings", "intro.workspace.title", "intro.workspace.text"]
     ];
-    const NAMES = { notif: "access.notif", storage: "access.storage", install: "access.install" };
+    const NAMES = { notif: "access.notif", storage: "access.storage", install: "access.install", internet: "access.internet" };
 
     /* ---------------- Accesses ---------------- */
     const webAddress = () => location.protocol === "http:" || location.protocol === "https:";
@@ -41,7 +41,7 @@ const Welcome = (() => {
     /* [{ key, icon, state: "on" | "todo" | "off", note }] — state "off" = not possible here */
     async function accesses() {
         const list = [];
-        if (Permissions.can("timeclock.self")) {
+        {   /* 4.7.5: everybody — the managers receive the team alerts too */
             const p = typeof Notification === "undefined" ? "off" : Notification.permission;
             list.push({ key: "notif", icon: "bell", state: p === "granted" && Store.settings().notifications ? "on" : p === "denied" || p === "off" ? "off" : "todo",
                 note: p === "denied" ? "access.notif.denied" : p === "off" ? "access.notif.unsupported" : "access.notif.info" });
@@ -49,6 +49,8 @@ const Welcome = (() => {
         let persisted = false, canPersist = false;
         try { canPersist = !!(navigator.storage && navigator.storage.persist); persisted = canPersist && await navigator.storage.persisted(); } catch (e) { canPersist = false; }
         list.push({ key: "storage", icon: "lock", state: persisted ? "on" : canPersist ? "todo" : "off", note: canPersist ? "access.storage.info" : "access.storage.unsupported" });
+        /* 4.7.5: "Internet" is not a permission a browser can ask: only its state is shown, nothing to tap */
+        list.push({ key: "internet", icon: "globe", state: navigator.onLine === false ? "offline" : "online", note: navigator.onLine === false ? "access.internet.off" : "access.internet.on" });
         list.push({ key: "install", icon: "download",
             state: standalone() ? "on" : installEvent ? "todo" : webAddress() ? "manual" : "off",
             note: standalone() ? "access.install.done" : installEvent ? "access.install.info" : !webAddress() ? "access.needsWeb" : appleDevice() ? "access.install.apple" : "access.install.menu" });
@@ -75,7 +77,7 @@ const Welcome = (() => {
         return '<ul class="access-list">' + list.map(a => '<li class="' + a.state + '"><span class="access-icon">' + UI.icon(a.icon) + "</span>" +
             "<div><strong>" + E(t(NAMES[a.key])) + "</strong><small>" + E(t(a.note)) + "</small></div>" +
             (a.state === "todo" ? '<button type="button" class="button mini primary" data-access="' + a.key + '">' + E(t("access.allow")) + "</button>"
-                : UI.badge(t(a.state === "on" ? "access.state.on" : a.state === "manual" ? "access.state.manual" : "access.state.off"), a.state === "on" ? "success" : "neutral")) + "</li>").join("") + "</ul>";
+                : UI.badge(t(a.state === "on" ? "access.state.on" : a.state === "online" ? "access.state.online" : a.state === "offline" ? "access.state.offline" : a.state === "manual" ? "access.state.manual" : "access.state.off"), a.state === "on" || a.state === "online" ? "success" : "neutral")) + "</li>").join("") + "</ul>";
     }
 
     async function fillAccesses(zone) {

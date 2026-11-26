@@ -131,7 +131,7 @@ const ReportsPage = (() => {
     function tableHtml(d) {
         return '<div class="scroll"><table class="table"><thead><tr><th>' + E(t(d.team ? "admin.col.person" : "rep.month")) + "</th>" +
             SHORT_KEYS.map(k => '<th class="num">' + E(t(k)) + "</th>").join("") + "</tr></thead><tbody>" +
-            d.rows.map(r => "<tr><td>" + (d.team ? '<span class="person">' + UI.avatar(r.label, "small") + E(r.label) + "</span>" : E(r.label)) + "</td>" +
+            d.rows.map(r => "<tr><td>" + (d.team ? '<span class="person">' + UI.avatar(r.label, "small") + E(r.label) + "</span>" : E(r.label) + (r.imported ? " " + UI.badge(t(r.imported === "all" ? "week.imported" : "week.importedPart"), "info") : "")) + "</td>" +
                 FIELDS.map(k => '<td class="num' + (k === "result" && r[k] < 0 ? " negative" : "") + '">' + E(fmt(k, r[k])) + "</td>").join("") + "</tr>").join("") +
             "</tbody><tfoot><tr><td>" + E(t("rep.total")) + "</td>" + FIELDS.map(k => '<td class="num">' + E(fmt(k, d.total[k])) + "</td>").join("") +
             "</tr></tfoot></table></div>";
@@ -275,6 +275,8 @@ const ReportsPage = (() => {
             '<div class="grid rp-charts" style="margin-top:1.1rem">' + chartHtml(people) + splitHtml(people) + "</div>" +
             '<div class="card"><h2>' + E(t(d.team ? "rep.teamTitle" : "rep.historyTitle", { period: periodLabel() })) + "</h2>" + tableHtml(d) +
             '<p class="info">' + E(t("rep.info")) + "</p>" +
+            /* 4.7.6: months / weeks whose hours come from an Excel import */
+            (people.some(p => p.rows.some(r => r.imported)) ? '<p class="info">' + E(t("rep.importNote")) + "</p>" : "") +
             /* 4.1.7: nothing is counted before the hire date of each person (engine: Hours.weekSummary) */
             (people.filter(p => p.user && p.user.hireDate).length ? '<p class="info">' + E(t("rep.fromHire", { list: people.map(p => p.user)
                 .filter(u => u && u.hireDate).map(u => (people.length > 1 ? u.name + " " : "") + Utils.dateDmy(u.hireDate)).join(", ") })) + "</p>" : "") + "</div>";

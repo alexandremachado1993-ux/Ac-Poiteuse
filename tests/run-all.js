@@ -21,6 +21,9 @@ const SUITES = [
     ["quick.js", "3.3: quick sign-in (PIN, fingerprint signature check)", false],
     ["targets.js", "4.5: annual target, contracts, worked / assimilated / valued", false],
     ["forgot.js", "4.3: forgotten password (request, hierarchy, reset, contact)", false],
+    ["guards.js", "4.7.4: leave date guards, forgotten departure flagged", false],
+    ["week-over.js", "4.7.5: notification when a technician goes over 39 h (3 languages of reading, once a week)", false],
+    ["import-tag.js", "4.7.6: Excel-import tags on weeks and months (screen, PDF, Excel)", true],
     ["ui.js", "Interface (5 accounts, 4 languages)", true],
     ["register.js", "Managers' register \"OK\": week by week", true]
 ];

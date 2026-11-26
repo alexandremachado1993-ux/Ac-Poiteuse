@@ -202,3 +202,23 @@ interface (language selector on the sign-in screen).
 4. Leave → My requests and balances: the current week card shows the figure on one line, "still to work" under it.
 5. My hours → This year: the months start at the hiring month (May for Alexandre).
 
+## N. 4.7.2 → 4.7.4 — Clock-in screen, version, data guards
+1. Technician, computer: on "Clock in", the clock card and the "My week" card have the same height, no gap.
+2. Sign-in screen: the version appears discreetly at the bottom right, in line with the logo (also on a phone).
+3. Leave → new request: end date before start date → the message appears; nothing is created.
+4. Clock in, then leave the timer running more than 10 h (change the start in a correction) and stop: the segment is
+   marked "to check" in the timesheet.
+5. Quality manager's dashboard → Compliance: no "Thresholds to confirm…" sentence any more.
+
+## O. 4.7.5 — Alert over 39 h, accesses
+1. Technician: clock until the week goes above 39 h (or add worked days in the timesheet with a manager account).
+2. On the same device, sign in as the team lead, the quality manager, the director: the bell shows ONE message
+   "Attention, the technician … 39 h … day(s) left", in the language of each account.
+3. Keep clocking: no second message for the same week; next week, a new one if it happens again.
+4. First sign-in of a manager account: last slide shows Notifications, Protected data, Internet, Install.
+
+## P. 4.7.6 — Excel import tag in the hours report
+1. As a manager, import an Excel register for a technician (weeks of a past month).
+2. My hours / Reports, that month: the row shows "Excel import" (or "Partly Excel import" if some weeks were clocked in the app).
+3. Export with the weeks detail (PDF and Excel): imported weeks carry "Excel import" and no "Not sent yet"; the others keep their validation state.
+4. The explanatory sentence appears under the table only when something was imported.

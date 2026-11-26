@@ -164,7 +164,7 @@ const Store = (() => {
 
     let data = null;
     let current = "";           /* id of the signed-in account */
-    let listeners = [];
+    const listeners = [];
     let readFailed = false;
     let batchDepth = 0;
     let batchChanged = false;
@@ -884,7 +884,7 @@ const Store = (() => {
             main = around;
         }
         const twin = x => x.category === main.category && x.clientId === main.clientId;
-        let lunch = meals.find(m => m.start >= main.start && m.end <= main.end)            /* meal inside (older data) */
+        const lunch = meals.find(m => m.start >= main.start && m.end <= main.end)            /* meal inside (older data) */
             || meals.find(m => m.start === main.end) || meals.find(m => m.end === main.start);
         let rest = null;
         if (lunch && lunch.start === main.end) rest = sameDay.find(x => x !== main && twin(x) && x.start === lunch.end) || null;
@@ -997,7 +997,7 @@ const Store = (() => {
     /* ---------------- Requests (paid leave / time off) ---------------- */
 
     function requests() {
-        return copy(u().requests).sort((a, b) => b.startDate.localeCompare(a.startDate));
+        return copy(u().requests).sort((a, b) => String(b.startDate || "").localeCompare(String(a.startDate || "")));
     }
 
     /* ---------------- Leave circuit (06/11/2026) ----------------
@@ -1100,6 +1100,9 @@ const Store = (() => {
                 : !(allowed("leave.global.approve") && Permissions.canSeeUser(current, ownerId) && Permissions.has(ownerId, "leave.self.request"))) return null;
         }
         if (REQUEST_TYPES.indexOf(fields.type) < 0) return null;
+        /* 4.7.4: dates checked here too (the form is not the only way in): real ISO days, end not before start */
+        const isoDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "") && Utils.isoLocal(Utils.localDate(s)) === s;
+        if (!isoDay(fields.startDate) || !isoDay(fields.endDate) || fields.endDate < fields.startDate) return null;
         if (fields.type === "other" && !String(fields.comment || "").trim()) return null;   /* "other": comment required */
         if (fields.__approvedHistory !== true && fields.draft !== true && d().org.leaveNoticeBlocks && current === owner() &&
             noticeOf(fields, owner()).late) return null;   /* 10.5: late requests refused when the rule says so */
@@ -1488,6 +1491,9 @@ const Store = (() => {
         } else {
             running.end = at;
             running.synced = false;
+            /* 4.7.4: a segment longer than the "long timer" alert (10 h by default) is almost always a forgotten departure → to check */
+            const longH = Number(settings().longTimerAlertH) || 0;
+            if (longH > 0 && at - running.start > longH * 3600000) running.toCheck = true;
             action.closed.push({ id: running.id });
         }
         return running;
@@ -1522,7 +1528,34 @@ const Store = (() => {
             notifyUsers(watchersOf(current), "clock.urgent", { name: (user(current) || {}).name, time: Utils.clock(now) });
         }
         save(); notify();
+        checkWeekOver();
         return copy(e);
+    }
+
+    /* 4.7.5: a technician goes over the weekly base (39 h = org.weeklyBase, hours worked + credited days) → the people who
+       watch him are told ONCE per week, with the working days he still has to do. Called after each clocking action
+       and by the reminders (the running timer can cross the limit with nobody touching the app). */
+    function checkWeekOver() {
+        if (!current || owner() !== current || typeof Hours === "undefined" || typeof Segments === "undefined") return;
+        const me = user(current);
+        if (!me || me.role !== "technician") return;
+        const now = Date.now(), today = Utils.isoLocal(now), w = Hours.isoWeek(Utils.utcDate(today)), key = w.year + "-" + w.week;
+        const sent = u().weekOverSent || (u().weekOverSent = []);
+        if (sent.indexOf(key) >= 0) return;
+        const base = Number(d().org.weeklyBase) || 0;
+        const s = Hours.weekSummary(Segments.weekSheet(w.year, w.week, u().entries, settings(), now));
+        if (!(base > 0) || s.done <= base + 1e-9) return;
+        let left = 0;   /* working days (Mon → Fri) after today, neither a holiday nor an approved leave / time off */
+        for (let i = 0; i < 5; i++) {
+            const iso = Hours.isoDayOf(w.year, w.week, i);
+            if (iso > today && !Holidays.isHoliday(Utils.utcDate(iso)) && !absencesOn(iso).some(a => a.type === "paid_leave" || a.type === "time_off")) left++;
+        }
+        sent.push(key);
+        if (sent.length > 8) sent.splice(0, sent.length - 8);
+        log("clock.weekOver", current, null, { week: key, hours: Math.round(s.done * 100) / 100, left });
+        notifyUsers(watchersOf(current), left === 0 ? "clock.weekOver.none" : left === 1 ? "clock.weekOver.one" : "clock.weekOver.many",
+            { name: me.name, limit: String(base), days: String(left) });
+        save(); notify();
     }
 
     /* Departure (or the end of the running activity). `at` (optional) ≤ now. */
@@ -1533,6 +1566,7 @@ const Store = (() => {
         if (!done) return false;
         lastAction = action;
         save(); notify();
+        checkWeekOver();
         return true;
     }
 
@@ -2086,7 +2120,7 @@ const Store = (() => {
         profile, updateProfile, settings, updateSettings, DEFAULT_SETTINGS, org, updateOrg, DEFAULT_ORG,
         clients, client, addClient, updateClient, deleteClient,
         entries, entry, runningEntry, addEntry, updateEntry, deleteEntry, declareHomeDay,
-        startClock, stopClock, undoClock, undoLeft, nightPending, confirmNight, nightCheck, toggleFavoriteClient, absenceToday: () => copy(absenceToday()),
+        startClock, stopClock, checkWeekOver, undoClock, undoLeft, nightPending, confirmNight, nightCheck, toggleFavoriteClient, absenceToday: () => copy(absenceToday()),
         WEEK_STATUSES, weekValidation, weekValidations, weekToSend, previousWeek, sendWeek, reviewWeek, lockWeek, weekLeadsOf,
         dayBlock, correctDay, requestCorrection, correctionRequests, closeCorrection,
         REQUEST_STATUSES, isOpenRequest, leadsOf, updateDraft, submitRequest, reviewRequest, cancelRequest,

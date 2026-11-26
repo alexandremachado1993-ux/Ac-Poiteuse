@@ -3,6 +3,46 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.6 — "Excel import" tag on months and weeks of the hours report (26/11/2026)
+
+- **My hours → Export** (and the table on screen): a month whose weeks come from an Excel import (managers' register,
+  timesheet import) shows "Excel import" (all its weeks) or "Partly Excel import"; the weeks keep their own tag.
+- An imported week no longer shows "Not sent yet" (it never goes through the validation chain of the app): only the
+  "Excel import" tag. A week clocked in the app keeps its validation state (sent / validated by / locked by).
+- One explanatory sentence under the table (screen, PDF, Excel): imported weeks do not follow the validation chain.
+- New suite `tests/import-tag.js` (12 checks).
+
+## 4.7.5 — Alert when a technician goes over 39 h, accesses at first sign-in (23/11/2026)
+
+- **Weekly base exceeded**: when a technician's week (hours worked + credited holidays / leave) goes above the weekly
+  base (`weeklyBase`, 39 h), the team lead, the quality manager and the director who see him receive ONE notification
+  per week: "Attention, the technician X has worked more than 39 h this week and has N day(s) left to do" (N = working
+  days Monday → Friday after today, minus holidays and approved leave). Checked after each clocking action and every
+  minute by the reminders while a timer runs. The text is built when the notification is read: each person reads it in
+  their own language. Audit trail: `clock.weekOver`. Today the notification stays on the device where the technician
+  clocks (data local): it reaches the managers' own devices only with the company server.
+- **First sign-in accesses**: offered to every account (the managers receive the team alerts too); new line "Internet"
+  (state only: a browser has no such permission). No camera / location request: the app does not use them.
+- New suite `tests/week-over.js` (33 checks, date frozen).
+
+## 4.7.4 — Data guards, forgotten departure flagged (23/11/2026)
+
+- **Leave requests**: the Store itself now refuses missing, impossible or inverted dates (before, only the form checked
+  them: a request without dates made the whole list of requests fail). The sort of the list tolerates a damaged record.
+- **Forgotten departure**: a segment closed after more than the "long timer" alert (10 h by default) is marked
+  "to check" (`toCheck`), so the managers see it in the timesheet.
+- Removed the outdated text "Thresholds to confirm with the managers" (thresholds decided on 10/11/2026) and its key.
+- New suite `tests/guards.js` (8 checks).
+
+## 4.7.3 — Version shown on the sign-in screen (20/11/2026)
+
+- The version of the app is written, discreetly, at the bottom right of the sign-in screen (`.login-version`).
+
+## 4.7.2 — Clock-in screen: same height for the clock card and "My week" (19/11/2026)
+
+- The clock card and the "My week" card now have the same height and their content fills it (`.clock-hero`,
+  `.ck-bars`); no more gap between the two.
+
 ## 4.7.1 — Dashboard blocks: moving and packing, technician screens (18/11/2026)
 
 - **Moving blocks** (Personalise): a block now swaps only once the pointer passes the middle of its neighbour, and never

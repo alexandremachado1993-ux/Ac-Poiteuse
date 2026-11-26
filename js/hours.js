@@ -402,6 +402,9 @@ const Hours = (() => {
         r.timeOff = timeOffTaken({ year, month: m });
         r.leaveDays = leaveDaysBetween(first, last);
         r.weeks = weeks;
+        /* 4.7.6: month whose hours come (all / partly) from an Excel import — weeks with hours only */
+        const withHours = weeks.filter(w => w.worked > 0);
+        r.imported = withHours.length && withHours.every(w => w.imported) ? "all" : withHours.some(w => w.imported) ? "some" : "";
         return r;
     }
 

@@ -1,4 +1,4 @@
-# ARCHITECTURE — My Time Keeper (4.7.1)
+# ARCHITECTURE — My Time Keeper (4.7.6)
 
 ## 1. Principle
 
@@ -431,3 +431,14 @@ them would change the behaviour, the appearance or the compatibility with existi
 | Reference accounts, job titles and sections (`Nord`, `Sud`, `sec-nord`, `sec-sud`) | `store.js` (`SEED_USERS`, `SEED_SECTIONS`) | Company data shown on screen and stored identifiers |
 | Home-screen shortcut names | `manifest.json` | Shown on the phone; the manifest has no translation mechanism |
 | Expected French texts in `tests/ui.js` | tests | They check what the French interface really shows |
+- **4.7.2 / 4.7.3 — screens**: `.clock-hero` stretches its two cards; `.login-version` is positioned absolutely at the
+  bottom right of the sign-in screen (the version comes from `SettingsPage.APP_VERSION`).
+- **4.7.4 — guards**: `Store.addRequest` validates the dates (ISO day, end ≥ start) because the form is not the only
+  caller (register import, future API); `closeRunning` sets `toCheck` on a segment longer than `longTimerAlertH`.
+- **4.7.5 — weekly base alert**: `Store.checkWeekOver()` (technicians only, once per ISO week, memo in
+  `perUser.weekOverSent`) → `notifyUsers(watchersOf(...), "clock.weekOver.none|one|many", { name, limit, days })`.
+  Called by `startClock`, `stopClock` and `Reminders.check`. Parameters, not text, are stored: `notificationText`
+  translates when read (language of the reader).
+- **4.7.6 — Excel import tag**: `Hours.monthFigures` adds `imported` ("all" | "some" | "") from the weeks that have hours
+  (`weekFigures().imported` = an entry with `imported: true` in the week). Used by `ReportsPage` (screen table) and
+  `ReportDoc` (PDF html, workbook). `week.importedPart` and `rep.importNote` hold the texts.

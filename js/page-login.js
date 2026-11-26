@@ -21,7 +21,7 @@ const LoginPage = (() => {
 
     /* Frame of every sign-in step: brand, language selector, card */
     /* 2.9: dark brand panel (logo, live clock, language) + the profiles on the right */
-    function frame(inner) {
+    function frame(inner, narrow) {
         const now = Date.now();
         /* 4.0.1: full navy screen with burgundy curves (mock-up); language at the top right */
         return '<div class="login-lang">' + UI.icon("globe") + '<select class="language-select" id="lgLang" aria-label="' + E(t("app.language")) + '">' +
@@ -31,7 +31,7 @@ const LoginPage = (() => {
             '<div class="login-time"><div class="login-clock">' + Utils.clock(now) + '</div><div class="login-date">' + UI.icon("calendar") +
             "<span>" + E(Utils.longDate(Utils.isoLocal(now))) + "</span></div></div>" +
             '<div class="login-company"><img src="images/logo.png" alt="Auxiliar Conservera"><span>Auxiliar Conservera</span></div></aside>' +
-            '<div class="login-main"><div class="login-card">' + inner + "</div></div>" +
+            '<div class="login-main"><div class="login-card' + (narrow ? " narrow" : "") + '">' + inner + "</div></div>" +
             /* 4.7.3: version of the app, bottom right, on the line of the company logo */
             '<p class="login-version">' + E(t("settings.version", { v: SettingsPage.APP_VERSION })) + "</p>";
     }
@@ -52,10 +52,61 @@ const LoginPage = (() => {
        mouse / finger. Keys are out of the Tab order (keyboard users type in the field as usual).
        4.3.1 (mock-up of 17/11/2026): digit pad only, full width — 1 to 9, a wide 0, erase. A password with
        letters is still typed with the computer or phone keyboard. Same pad for the PIN code. */
-    const key = k => '<button type="button" tabindex="-1" class="kp-key' + (k === "0" ? " kp-wide" : "") + '" data-key="' + k + '">' + k + "</button>";
+    /* 4.7.7: round, discreet keys (phone dial): 1-9, an empty cell, 0, erase */
+    const key = k => '<button type="button" tabindex="-1" class="kp-key" data-key="' + k + '">' + k + "</button>";
     function keypadHtml() {
-        return '<div class="keypad" role="group" aria-label="' + E(t("login.keypad")) + '">' + "1234567890".split("").map(key).join("") +
+        return '<div class="keypad" role="group" aria-label="' + E(t("login.keypad")) + '">' + "123456789".split("").map(key).join("") +
+            '<span class="kp-ghost" aria-hidden="true"></span>' + key("0") +
             '<button type="button" tabindex="-1" class="kp-key kp-fn" data-kp="erase" aria-label="' + E(t("login.keyErase")) + '">' + UI.icon("backspace") + "</button></div>";
+    }
+
+    /* 4.7.7: phones and tablets (touch screen) - the pad replaces the system keyboard, which stays one tap away
+       ("Clavier complet") for a password with letters. Computers are unchanged. */
+    const touch = () => !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+    const reduceMotion = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const fullKeyboardLink = () => '<p class="center"><button type="button" class="link" id="lgFullKeyboard" aria-pressed="false">' + E(t("login.fullKeyboard")) + "</button></p>";
+    function wireTouchKeyboard(form) {
+        const link = form.querySelector("#lgFullKeyboard");
+        if (!touch()) { if (link) link.parentNode.remove(); return; }
+        const fields = form.querySelectorAll("input.pw-input, input.pin-input");
+        fields.forEach(f => f.setAttribute("inputmode", "none"));
+        if (!link) return;
+        link.addEventListener("click", () => {
+            const full = link.getAttribute("aria-pressed") !== "true";
+            link.setAttribute("aria-pressed", String(full));
+            link.textContent = t(full ? "login.numericPad" : "login.fullKeyboard");
+            fields.forEach(f => f.setAttribute("inputmode", full ? "text" : "none"));
+            if (fields[0]) { fields[0].blur(); fields[0].focus(); }   /* re-opens the right keyboard */
+        });
+    }
+
+    /* 4.7.7: avatar + first name above the password (the person has just chosen their profile) */
+    const pwHead = x => '<div class="pw-head">' + UI.avatar(x.name) + "<div><h2>" + E(t("login.hello", { name: String(x.name).split(" ")[0] })) +
+        "</h2><small>" + E(x.name) + "</small></div></div>";
+
+    /* 4.7.7: the card slides from the list to the password step - the other profiles fade, the avatar flies to its place,
+       the card narrows to the width of the pad, the fields rise one after the other. Nothing runs with
+       "reduce motion" (or where matchMedia is missing): the step simply appears. */
+    function enterAnimation(from) {
+        const login = root.querySelector(".login-card"), card = login.firstElementChild, avatar = card.querySelector(".pw-head .avatar");
+        const start = avatar.getBoundingClientRect();
+        login.style.transition = "none"; login.classList.add("narrow"); void login.offsetWidth;
+        const h1 = card.offsetHeight;
+        login.classList.remove("narrow"); void login.offsetWidth; login.style.transition = "";
+        requestAnimationFrame(() => login.classList.add("narrow"));
+        avatar.style.transformOrigin = "0 0";
+        avatar.animate([{ transform: "translate(" + (from.rect.left - start.left) + "px," + (from.rect.top - start.top) + "px) scale(" + (from.rect.width / start.width) + ")" }, { transform: "none" }],
+            { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
+        card.style.overflow = "hidden";
+        card.animate([{ height: from.height + "px" }, { height: h1 + "px" }], { duration: 380, easing: "cubic-bezier(.2,.8,.2,1)" })
+            .onfinish = () => { card.style.overflow = ""; };
+        let n = 0;
+        card.querySelectorAll(".pw-head > div, label, .kp-key, .actions, p.center").forEach(el => {
+            const keys = el.classList.contains("kp-key");
+            el.classList.add("rise");
+            el.addEventListener("animationend", () => el.classList.remove("rise"), { once: true });   /* gives :hover / :active back to the keys */
+            el.style.setProperty("--d", el.matches("label") ? 150 : el.matches(".pw-head > div") ? 80 : keys ? 260 + 28 * n++ : 620 + 40 * (n++ - 11));
+        });
     }
     function wireKeypad(form) {
         const pad = form.querySelector(".keypad");
@@ -94,7 +145,13 @@ const LoginPage = (() => {
         wireLanguage(renderList);
         root.querySelectorAll("[data-user]").forEach(b => b.addEventListener("click", () => {
             const x = Store.user(b.dataset.user);
-            if (x.pinHash) renderSignIn(x); else renderNewPassword(x);
+            if (!x.pinHash) { renderNewPassword(x); return; }
+            if (reduceMotion() || !b.querySelector(".avatar") || !b.animate) { renderSignIn(x); return; }
+            /* 4.7.7: fade the others, then play the entry */
+            const card = root.querySelector(".login-card").firstElementChild;
+            const from = { rect: b.querySelector(".avatar").getBoundingClientRect(), height: card.offsetHeight };
+            card.classList.add("leaving"); b.classList.add("chosen");
+            setTimeout(() => renderSignIn(x, false, from), 230);
         }));
     }
 
@@ -110,8 +167,9 @@ const LoginPage = (() => {
             passwordField("lgConfirm", "login.confirm", "new-password") + keypadHtml() +
             '<p class="info">' + E(t("login.rule", { n: Auth.MIN_LENGTH })) + "</p>" +
             '<p class="error" id="lgError"></p>' +
-            '<div class="actions"><button type="submit" class="button primary wide">' + E(t("common.save")) + "</button></div>" + backLink() + "</form>");
+            '<div class="actions"><button type="submit" class="button primary wide">' + E(t("common.save")) + "</button></div>" + fullKeyboardLink() + backLink() + "</form>", true);
         wireBack();
+        wireTouchKeyboard(root.querySelector("#lgForm"));
         wireLanguage(() => renderNewPassword(x));
         wireKeypad(root.querySelector("#lgForm"));
         root.querySelector("#lgLanguage").addEventListener("change", e => {
@@ -149,13 +207,14 @@ const LoginPage = (() => {
 
     /* 3.3: 4-digit PIN code (when chosen on this device); the password stays available */
     function renderPin(x) {
-        root.innerHTML = frame('<form class="card" id="lgPinForm"><h2>' + E(t("login.hello", { name: x.name })) + "</h2>" +
+        root.innerHTML = frame('<form class="card" id="lgPinForm">' + pwHead(x) +
             "<label>" + E(t("quick.pin")) + '<input type="password" id="lgPin" class="pin-input" inputmode="numeric" pattern="[0-9]*" maxlength="' +
             QuickUnlock.PIN_LENGTH + '" autocomplete="off" required></label>' +
             '<p class="error" id="lgError"></p>' + keypadHtml() +
             '<div class="actions"><button type="submit" class="button primary wide">' + E(t("login.signIn")) + "</button></div>" + bioButton(x) +
-            '<p class="center"><button type="button" class="link" id="lgUsePassword">' + E(t("quick.usePassword")) + "</button></p>" + forgotLink() + backLink() + "</form>");
+            '<p class="center"><button type="button" class="link" id="lgUsePassword">' + E(t("quick.usePassword")) + "</button></p>" + forgotLink() + backLink() + "</form>", true);
         wireBack();
+        wireTouchKeyboard(root.querySelector("#lgPinForm"));
         wireBio(x);
         wireLanguage(() => renderPin(x));
         wireKeypad(root.querySelector("#lgPinForm"));
@@ -174,18 +233,20 @@ const LoginPage = (() => {
         setTimeout(() => field.focus(), 0);
     }
 
-    function renderSignIn(x, usePassword) {
+    function renderSignIn(x, usePassword, from) {
         if (!usePassword && QuickUnlock.state(x.id).pin) { renderPin(x); return; }
-        root.innerHTML = frame('<form class="card" id="lgForm"><h2>' + E(t("login.hello", { name: x.name })) + "</h2>" +
+        root.innerHTML = frame('<form class="card" id="lgForm">' + pwHead(x) +
             passwordField("lgPassword", "login.password", "current-password") +
             '<p class="error" id="lgError"></p>' + keypadHtml() +
-            '<div class="actions"><button type="submit" class="button primary wide">' + E(t("login.signIn")) + "</button></div>" + bioButton(x) +
+            '<div class="actions"><button type="submit" class="button primary wide">' + E(t("login.signIn")) + "</button></div>" + bioButton(x) + fullKeyboardLink() +
             (QuickUnlock.state(x.id).pin ? '<p class="center"><button type="button" class="link" id="lgUsePin">' + E(t("quick.usePin")) + "</button></p>" : "") +
-            forgotLink() + backLink() + "</form>");
+            forgotLink() + backLink() + "</form>", !from);
         wireBack();
         wireBio(x);
         wireLanguage(() => renderSignIn(x, usePassword));
         wireKeypad(root.querySelector("#lgForm"));
+        wireTouchKeyboard(root.querySelector("#lgForm"));
+        if (from) enterAnimation(from);
         wireForgot(x);
         if (root.querySelector("#lgUsePin")) root.querySelector("#lgUsePin").addEventListener("click", () => renderPin(x));
         root.querySelector("#lgForm").addEventListener("submit", async ev => {
