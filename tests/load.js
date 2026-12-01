@@ -8,10 +8,10 @@ module.exports=function(preset){
   navigator:{language:"fr-FR"},alert:m=>{throw new Error("alert:"+m)}};
  ctx.window={addEventListener(){},localStorage:ctx.localStorage,sessionStorage:ctx.sessionStorage};
  vm.createContext(ctx);
- const files=["storage-adapter","i18n","translations","utils","holidays","store","permissions","validation","auth","quick-unlock","hours","segments","leave"];
+ const files=["storage-adapter","i18n","translations","utils","brand","holidays","store","permissions","validation","auth","quick-unlock","hours","segments","leave","family-events","xlsx-reader","register-import","pay-sheet"];
  for(const f of files){const p=require("path").join(__dirname,"..","js",f+".js");
    if(fs.existsSync(p)) vm.runInContext(fs.readFileSync(p,"utf8"),ctx,{filename:f});
    else if(f==="translations") vm.runInContext("const TRANSLATIONS={};",ctx);}
- vm.runInContext("this.M={I18n,Utils,Holidays,Store,Permissions,Validation,Auth,QuickUnlock,Hours,Segments,Leave,StorageAdapter}",ctx);
+ vm.runInContext("this.M={I18n,Utils,Holidays,Store,Permissions,Validation,Auth,QuickUnlock,Hours,Segments,Leave,FamilyEvents,StorageAdapter,XlsxReader,RegisterImport,PaySheet}",ctx);
  return {M:ctx.M,mem,sess};
 };

@@ -15,7 +15,7 @@ const SettingsPage = (() => {
 
     const E = Utils.escape;
     const t = I18n.t;
-    const APP_VERSION = "4.7.6";
+    const APP_VERSION = "4.7.17";
     let root = null;
     let tab = "profile";
 
@@ -31,12 +31,11 @@ const SettingsPage = (() => {
         ["access", "set.tabAccess", ["permissions.request", "permissions.manage"]],
         ["audit", "set.tabAudit", ["audit.view"]],
         ["backup", "set.tabBackup", null],
-        ["reference", "set.tabReference", null],
-        ["readReport", "set.tabReadReport", null]       /* 4.7: how to read the time report (was under the reference document) */
+        ["library", "set.tabLibrary", null]             /* 4.7.16: documents library (replaces the Help group), for everybody */
     ];
     /* 4.7: ten tabs → four groups, each with its sub-tabs */
     const GROUPS = [["account", "set.g.account", ["profile", "workspace", "preferences"]], ["company", "set.g.company", ["rules", "clients", "sections", "access"]],
-        ["data", "set.g.data", ["backup", "audit"]], ["help", "set.g.help", ["reference", "readReport"]]];
+        ["data", "set.g.data", ["backup", "audit"]], ["library", "set.g.library", ["library"]]];
 
     function tabsOf() {
         return TABS.filter(x => !x[2] || Permissions.canAny(x[2])).map(x => [x[0], t(x[1])]);
@@ -185,8 +184,7 @@ const SettingsPage = (() => {
         else if (tab === "audit") AdminPanels.AuditPanel.init(z);
         else if (tab === "rules") RulesPanel.init(z);
         else if (tab === "clients") ClientsPage.init(z);
-        else if (tab === "readReport") z.innerHTML = Explanations.guideCardHtml();
-        else { z.innerHTML = Explanations.cardHtml(); Explanations.wire(z); }
+        else if (tab === "library") LibraryPage.init(z);
         /* settings.view without settings.manage: consultation only (the store refuses the changes too) */
         const readOnly = (tab === "rules" || tab === "clients") && !Permissions.can("settings.manage");
         z.classList.toggle("read-only", readOnly);
@@ -262,7 +260,12 @@ const RulesPanel = (() => {
             ["premiumsBeforeOvertime", "check", "config.premiumsBeforeOvertime"],
             ["paidOvertimeFromWeek", "number", "config.paidOvertimeFromWeek", { step: 1, min: 0, max: 53 }],
             ["paidOvertimeToWeek", "number", "config.paidOvertimeToWeek", { step: 1, min: 0, max: 53 }],
-            ["sundayRate", "percent", "config.sundayRate"]]],
+            ["sundayRate", "percent", "config.sundayRate"],
+            ["dayAttribution", "select", "config.dayAttribution", { options: ["split", "start"] }],
+            ["nightMethod", "select", "config.nightMethod", { options: ["app", "register"] }]]],
+        ["config.s.rest", [["restDailyHours", "number", "config.restDailyHours", { step: 1, min: 0, max: 24 }],
+            ["restWeeklyHours", "number", "config.restWeeklyHours", { step: 1, min: 0, max: 72 }],
+            ["maxWeekHours", "number", "config.maxWeekHours", { step: 1, min: 0, max: 80 }]]],
         ["config.s.overtime", [["overtime25From", "number", "config.overtime25From", { step: 1, min: 0, max: 60 }],
             ["overtime50From", "number", "config.overtime50From", { step: 1, min: 0, max: 80 }]]],
         ["config.s.premiums", [["nightStart", "number", "config.nightStart", { step: 1, min: 0, max: 23 }],
@@ -290,7 +293,10 @@ const RulesPanel = (() => {
             ["leaveNoticeShort", "number", "config.leaveNoticeShort", { step: 1, min: 0, max: 90 }],
             ["leaveNoticeMid", "number", "config.leaveNoticeMid", { step: 1, min: 0, max: 90 }],
             ["leaveNoticeLong", "number", "config.leaveNoticeLong", { step: 1, min: 0, max: 120 }],
-            ["leaveNoticeBlocks", "check", "config.leaveNoticeBlocks"]]]
+            ["unlockEscalationDays", "number", "config.unlockEscalationDays", { step: 1, min: 1, max: 60 }],
+            ["leaveNoticeBlocks", "check", "config.leaveNoticeBlocks"]]],
+        /* 4.7.11: family-event leave of the metallurgy convention: the managers tick what technicians may request (family-events.js) */
+        ["config.s.family", FamilyEvents.LIST.map(e => [FamilyEvents.orgKey(e.code), "check", "config." + FamilyEvents.orgKey(e.code)])]
     ];
 
     /* labels of the choices of the "select" rules (literal keys: checked by the translation test) */
@@ -301,7 +307,9 @@ const RulesPanel = (() => {
         "leaveAcquisitionStart:05-01": "config.opt.may", "leaveAcquisitionStart:06-01": "config.opt.june",
         "leaveAcquisitionStart:01-01": "config.opt.january", "leaveAcquisitionStart:": "config.opt.hireDate",
         "calendarForTechnicians:none": "config.opt.calNone", "calendarForTechnicians:noReason": "config.opt.calNoReason",
-        "calendarForTechnicians:withReason": "config.opt.calWithReason"
+        "calendarForTechnicians:withReason": "config.opt.calWithReason",
+        "dayAttribution:split": "config.opt.attrSplit", "dayAttribution:start": "config.opt.attrStart",
+        "nightMethod:app": "config.opt.nightApp", "nightMethod:register": "config.opt.nightRegister"
     };
 
     function fieldHtml(o, f) {

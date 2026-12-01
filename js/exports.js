@@ -80,7 +80,7 @@ const Exports = (() => {
             ["sum.clocked", c.clocked], ["sum.lunch", -c.lunch], ["sum.breaks", -c.breaks], ["sum.worked", s.worked],
             ["sum.leave", cr.leave], ["sum.timeOff", cr.timeOff], ["sum.holiday", cr.holiday],
             ["sum.done", s.done], ["sum.goal", s.goal], ["sum.toRecover", s.toRecover],
-            ["sum.ot25", s.overtime.h25], ["sum.ot50", s.overtime.h50],
+            ["sum.ot25raw", s.overtime.h25], ["sum.ot25", s.overtime.v25], ["sum.ot50raw", s.overtime.h50], ["sum.ot50", s.overtime.v50],
             ["sum.night", c.night], ["sum.premiumNight", s.premiumNight],
             ["sum.holidayWorked", c.holidayWorked], ["sum.premiumHoliday", s.premiumHoliday], ["sum.sunday", c.sunday]
         ];
@@ -134,7 +134,7 @@ const Exports = (() => {
         "table{width:100%;border-collapse:collapse;margin:6px 0 12px}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}" +
         "th{background:#f2f2f2}.num{text-align:right;white-space:nowrap}.info{color:#555}" +
         "table.summary{width:auto;min-width:360px}table.summary tr.strong td{font-weight:700;background:#fafafa}" +
-        ".doc-header{border-bottom:3px solid #C8102E;padding-bottom:8px;margin-bottom:16px}" +
+        ".doc-header{margin-bottom:12px}" +
         "@page{margin:14mm}@media print{body{margin:0}}";
 
     function documentHtml(p) {
@@ -144,9 +144,8 @@ const Exports = (() => {
         const title = t("export.docTitle", { period: p.title });
         return '<!DOCTYPE html><html lang="' + I18n.language() + '"><head><meta charset="UTF-8">' +
             '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-            "<title>" + E(title) + "</title><style>" + DOCUMENT_CSS + "</style></head><body>" +
-            '<div class="doc-header"><h1>' + E(title) + "</h1>" +
-            '<div class="info">' + (name ? E(name) + " · " : "") + E(t("export.printedOn")) + " " + E(Utils.dateTime(Date.now())) + "</div></div>" +
+            "<title>" + E(title) + "</title><style>" + DOCUMENT_CSS + Brand.CSS + "</style></head><body>" + Brand.headerHtml() +
+            '<div class="doc-header"><h1>' + E(title) + "</h1>" + (name ? '<div class="info">' + E(name) + "</div>" : "") + "</div>" +
             "<h2>" + E(t("export.sheetSummary")) + "</h2>" +
             summaries(p).map(x => '<table class="summary"><thead><tr><th colspan="2">' + E(weekLabel(x)) + "</th></tr></thead><tbody>" +
                 summaryLines(x).filter(l => Math.abs(l[1]) > 1e-9 || ["sum.worked", "sum.done", "sum.goal", "sum.toRecover"].indexOf(l[0]) >= 0)
@@ -168,6 +167,26 @@ const Exports = (() => {
                   "</tbody></table>"
                 : '<p class="info">' + E(t("export.noEntries")) + "</p>") +
             "</body></html>";
+    }
+
+    /* 4.7.14: a table (head + rows) out as PDF (print), Excel or CSV; every file carries the company header / logo */
+    function tableOut(format, o) {
+        const file = o.fileBase;
+        const bold = v => ({ v, bold: true });
+        if (format === "csv") { Utils.download(Utils.toCsv([o.head].concat(o.rows)), file + ".csv", "text/csv;charset=utf-8"); return; }
+        if (format === "xlsx") {
+            const num = v => (typeof v === "string" && /^-?\d+([.,]\d+)?$/.test(v) ? Number(v.replace(",", ".")) : v);
+            const bytes = Xlsx.create([{ name: String(o.title).slice(0, 31), widths: o.head.map((h, i) => (i === 0 ? 30 : Math.max(12, Math.min(40, String(h).length + 4)))),
+                rows: [[bold(o.title)], [t("export.printedOn"), Utils.dateTime(Date.now())], [], o.head.map(bold)].concat(o.rows.map(r => r.map(num))) }]);
+            Utils.download(bytes, file + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            return;
+        }
+        const css = "body{font:12px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#111;margin:20px}h1{font-size:18px;margin:0 0 8px}" +
+            "table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:3px 5px;text-align:left;vertical-align:top}th{background:#f2f2f2}tr{break-inside:avoid}" +
+            "@page{size:A4 landscape;margin:12mm}@media print{body{margin:0}}";
+        Utils.printHtml('<!DOCTYPE html><html lang="' + I18n.language() + '"><head><meta charset="UTF-8"><title>' + E(o.title) + "</title><style>" + css + Brand.CSS + "</style></head><body>" +
+            Brand.headerHtml() + "<h1>" + E(o.title) + "</h1><table><thead><tr>" + o.head.map(h => "<th>" + E(h) + "</th>").join("") + "</tr></thead><tbody>" +
+            o.rows.map(r => "<tr>" + r.map(c => "<td>" + E(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table></body></html>");
     }
 
     function html(p) {
@@ -192,5 +211,5 @@ const Exports = (() => {
         csv: { label: "export.fmt.csv", run: csv, message: "export.msg.csv" }
     };
 
-    return { period, entriesOf, summaries, documentHtml, xlsx, html, print, csv, FORMATS };
+    return { period, entriesOf, summaries, documentHtml, xlsx, html, print, csv, tableOut, FORMATS };
 })();

@@ -102,8 +102,8 @@ const DashboardPage = (() => {
             const iso = Utils.isoLocal(new Date(y, m, d));
             const abs = Store.absencesOn(iso);
             const marks = [Segments.day(iso, entries, settings, now).totalMs > 0 ? "clocked" : "",
-                abs.some(a => a.type === "paid_leave" || a.type === "time_off") ? "leave" : "",
-                abs.some(a => a.type !== "paid_leave" && a.type !== "time_off") ? "absence" : ""].filter(Boolean);
+                abs.some(a => a.type === "paid_leave" || a.type === "time_off" || FamilyEvents.isCredited(a)) ? "leave" : "",
+                abs.some(a => a.type !== "paid_leave" && a.type !== "time_off" && !FamilyEvents.isCredited(a)) ? "absence" : ""].filter(Boolean);
             const holiday = Holidays.isHoliday(Utils.utcDate(iso));
             cells += '<span class="mc-day' + (iso === today ? " today" : "") + (holiday ? " holiday" : "") + ([0, 6].indexOf(new Date(y, m, d).getDay()) >= 0 ? " weekend" : "") + '"' +
                 (holiday && Holidays.name ? ' title="' + E(Holidays.name(Utils.utcDate(iso)) || "") + '"' : "") + "><b>" + d + "</b><i>" + marks.map(k => '<em class="' + k + '"></em>').join("") + "</i></span>";
@@ -123,7 +123,7 @@ const DashboardPage = (() => {
         const y = year === undefined ? d.getFullYear() : year, m = month === undefined ? d.getMonth() : month;
         /* 4.5: same calculation as Reports (Hours.monthFigures) — the result follows the register "OK" method */
         const f = Hours.monthFigures(y, m);
-        return { worked: f.worked, result: f.result, h25: f.ot25, h50: f.ot50, night: f.night };
+        return { worked: f.worked, result: f.result, h25: f.ot25, h50: f.ot50, v25: f.v25, v50: f.v50, night: f.night };
     }
 
     /* Last n months, oldest first: [{ worked, h25, h50, night, result }] of the CURRENT account */
@@ -244,12 +244,8 @@ const DashboardPage = (() => {
         const blocks = [
             block("status", t("lay.b.hero"), 12, FULL, hero),
             widget("kpiWeek", t("dash.week"), UI.kpi(t("dash.week"), p.value, "hourglass", "", p.label + " · " + t("dash.weekSub", { done: Utils.hours(s.done), goal: Utils.hours(s.goal) }))),
-            widget("kpiLeave", t("dash.leaveBalance"), UI.kpi(t("dash.leaveBalance"), lb ? Utils.days(lb.available) : "—", "sun", "", lb ? t("dash.leaveSub", { pending: Utils.days(lb.pending) })
-                : t(Permissions.can("employees.manage") ? "leave.needHireDate" : "leave.needHireDateManager"),
-                lb && lb.earned > 0 ? UI.ring(Math.max(0, lb.available) / lb.earned, 46, 6, "#2563EB", "var(--surface-2)",
-                    '<small class="ring-pct">' + Math.round(Math.max(0, lb.available) / lb.earned * 100) + " %</small>") : "")),
-            widget("kpiRecover", t("dash.toRecover"), UI.kpi(t("dash.toRecover"), Utils.hours(rb.total), "briefcase", rb.total < 0 ? "danger" : "", t("dash.upTo", { date: Utils.dateDmy(rb.upTo) }),
-                UI.spark(series.map(x => x.result), "#0D9488"))),
+            widget("kpiPair", t("dash.counters"), UI.kpiPair("sun", [[t("dash.pairLeave"), lb ? Utils.days(lb.available) : "—", "", lb ? t("dash.leaveSub", { pending: Utils.days(lb.pending) }) : t(Permissions.can("employees.manage") ? "leave.needHireDate" : "leave.needHireDateManager")],
+                [t("dash.toRecover"), Utils.hours(rb.available), rb.available < 0 ? "negative" : "", t("lb.k.recoverSub", { taken: Utils.hours(rb.taken), days: Utils.days(rb.taken / (Store.org().dayHours || 7.8)) })]]), 6),
             widget("kpiOvertime", t("dash.overtimeMonth"), UI.kpi(t("dash.overtimeMonth"), Utils.hours(m.h25 + m.h50), "reports", "", t("leave.overtimeDetailInline", { h25: Utils.hours(m.h25), h50: Utils.hours(m.h50) }),
                 UI.spark(series.map(x => x.h25 + x.h50), "#B45309"))),
             block("myWeek", t("clock.myWeek"), 8, CARD, '<div class="card"><div class="title-row"><h2>' + E(t("clock.myWeek")) + '</h2><div class="actions"><a class="button mini" href="#clock/sheet">' + E(t("clock.tabSheet")) + "</a></div></div>" +
@@ -265,16 +261,16 @@ const DashboardPage = (() => {
                 '<table class="table"><tbody>' +
                 "<tr><td>" + E(t("dash.workedMonth")) + '</td><td class="num">' + Utils.hours(m.worked) + "</td></tr>" +
                 "<tr><td>" + E(t("dash.resultMonth")) + '</td><td class="num">' + Utils.hours(m.result) + "</td></tr>" +
-                "<tr><td>" + E(t("leave.l.ot25")) + '</td><td class="num">' + Utils.hours(m.h25) + "</td></tr>" +
-                "<tr><td>" + E(t("leave.l.ot50")) + '</td><td class="num">' + Utils.hours(m.h50) + "</td></tr>" +
-                "<tr><td>" + E(t("sheet.col.night")) + '</td><td class="num">' + Utils.hours(m.night) + "</td></tr></tbody></table></div>")
+                "<tr><td>" + E(t("leave.l.ot25")) + '</td><td class="num">' + Hours.otHtml(m.h25, m.v25) + "</td></tr>" +
+                "<tr><td>" + E(t("leave.l.ot50")) + '</td><td class="num">' + Hours.otHtml(m.h50, m.v50) + "</td></tr>" +
+                "<tr><td>" + E(t("sheet.col.night")) + '</td><td class="num">' + Utils.hours(m.night) + '</td></tr></tbody></table><p class="info ot-note">' + E(t("ot.legend")) + "</p></div>")
         ].concat(canClock ? [block("calendar", t("dash.cal.title"), 4, CARD, miniCalendar()), block("year", t("dash.year"), 4, CARD, yearCard()),
             block("activity", t("dash.activity"), 4, CARD, activityCard)] : []);
         current = { view: "me", blocks };
 
         root.innerHTML = withStatus(UI.pageHeader(t("dash.hello", { name: me.name.split(" ")[0] }), Utils.longDate(today),
                 editButton() + (Permissions.can("leave.self.request") ? '<button type="button" class="button" id="dbAskLeave">' + UI.icon("calendar") + E(t("dash.askLeave")) + "</button> " : "") +
-                (canClock ? '<a class="button primary" href="#clock">' + UI.icon("clock") + E(t("dash.goClock")) + "</a>" : ""))) +
+                (canClock ? '<a class="button primary dash-clock" href="#clock">' + UI.icon("clock") + E(t("dash.goClock")) + "</a>" : ""))) +
             (toSend ? '<div class="banner warn block">' + UI.icon("send") + "<span>" + E(t("week.banner.toSend", { week: toSend.week, comment: "" })) +
                 '</span><span class="spacer"></span><button type="button" class="button primary" id="dbSendWeek">' + E(t("week.review")) + "</button></div>" : "") +
             layoutHtml();
@@ -424,16 +420,16 @@ const DashboardPage = (() => {
             const series = [];
             for (let i = 11; i >= 0; i--) {
                 const x = new Date(new Date().getFullYear(), new Date().getMonth() - i, 1);
-                const sum = { worked: 0, h25: 0, h50: 0, night: 0 };
-                ids.forEach(id => Store.withUser(id, () => { const m = monthRecap(x.getFullYear(), x.getMonth()); sum.worked += m.worked; sum.h25 += m.h25; sum.h50 += m.h50; sum.night += m.night; }));
+                const sum = { worked: 0, h25: 0, h50: 0, v25: 0, v50: 0, night: 0 };
+                ids.forEach(id => Store.withUser(id, () => { const m = monthRecap(x.getFullYear(), x.getMonth()); sum.worked += m.worked; sum.h25 += m.h25; sum.h50 += m.h50; sum.v25 += m.v25; sum.v50 += m.v50; sum.night += m.night; }));
                 series.push(sum);
             }
             const cur = series[series.length - 1];
-            const recovery = ids.reduce((n, id) => n + Store.withUser(id, () => Hours.recoveryBalance().total), 0);
+            const recovery = ids.reduce((n, id) => n + Store.withUser(id, () => Hours.recoveryBalance().available), 0);
             /* 4.6: a click on a tile shows where its figure comes from (this month: by week and by technician);
                the ⓘ button shows what the figure means. Same functions as the tiles (Hours.monthFigures / recoveryBalance). */
             const now = new Date(), y = now.getFullYear(), mo = now.getMonth();
-            const perTech = techs.map(x => Store.withUser(x.id, () => ({ name: x.name, f: Hours.monthFigures(y, mo), rb: Hours.recoveryBalance().total })));
+            const perTech = techs.map(x => Store.withUser(x.id, () => ({ name: x.name, f: Hours.monthFigures(y, mo), rb: Hours.recoveryBalance().available })));
             const weekRows = (perTech[0] ? perTech[0].f.weeks : []).map((w, i) => ({ w, sum: k => perTech.reduce((n, p) => n + p.f.weeks[i][k], 0) }));
             const line = (label, value) => "<li><span>" + E(label) + "</span><strong>" + E(Utils.hours(value)) + "</strong></li>";
             const detail = key => {
@@ -444,18 +440,18 @@ const DashboardPage = (() => {
                     "<b>" + E(t("dash.d.byTech")) + '</b><ul class="hero-list">' + byTech + "</ul>" +
                     '<ul class="hero-list total">' + line(t("common.total"), total) + "</ul>";
             };
-            const tile = (label, value, values, color, sub, key) => '<div class="hero-tile hero-help">' +
+            const tile = (label, value, values, color, sub, key, raw) => '<div class="hero-tile hero-help">' +
                 '<button type="button" class="hero-info" data-info aria-expanded="false" aria-label="' + E(t("dash.d.infoLabel", { name: label })) + '" title="' + E(t("dash.d.infoLabel", { name: label })) + '">' + UI.icon("info") + "</button>" +
                 '<button type="button" class="hero-open" data-tip aria-expanded="false" title="' + E(t("dash.d.helpHint")) + '">' +
-                "<span>" + E(label) + "</span><strong>" + E(value) + "</strong>" + UI.spark(values, color, 200, 40) + "<span>" + E(sub) + "</span></button>" +
+                "<span>" + E(label) + "</span>" + (raw ? '<small class="ot-cap">' + E(t("ot.legend")) + "</small>" : "") + "<strong>" + (raw ? value : E(value)) + "</strong>" + UI.spark(values, color, 200, 40) + "<span>" + E(sub) + "</span></button>" +
                 '<div class="hero-tip" data-panel="info" hidden>' + E(t("dash.d.help." + key)) + "</div>" +
                 '<div class="hero-tip" data-panel="detail" hidden>' + detail(key) + "</div></div>";
             hero = '<section class="hero"><div class="hero-main" style="flex-basis:100%"><span class="hero-label">' + E(t("dash.d.label")) + "</span><h2>" +
                 E(t("dash.d.title", { month: Utils.monthName(new Date().getMonth()) })) + ' <span class="hero-scope">· ' + E(scopeLabel) + "</span></h2></div>" +
                 '<div class="hero-tiles">' +
                 tile(t("dash.d.worked"), Utils.hours(cur.worked), series.map(x => x.worked), "#FFFFFF", t("dash.d.months"), "worked") +
-                tile(t("leave.l.ot25"), Utils.hours(cur.h25), series.map(x => x.h25), "#FBBF24", t("dash.d.months"), "ot25") +
-                tile(t("leave.l.ot50"), Utils.hours(cur.h50), series.map(x => x.h50), "#F87171", t("dash.d.months"), "ot50") +
+                tile(t("leave.l.ot25"), Hours.otHtml(cur.h25, cur.v25), series.map(x => x.h25), "#FBBF24", t("dash.d.months"), "ot25", true) +
+                tile(t("leave.l.ot50"), Hours.otHtml(cur.h50, cur.v50), series.map(x => x.h50), "#F87171", t("dash.d.months"), "ot50", true) +
                 tile(t("dash.d.recovery"), Utils.hours(recovery), series.map(x => x.night), "#2DD4BF", t("dash.d.recoverySub"), "recovery") +
                 "</div></section>";
             const bySection = Store.sections().map(sec => {
@@ -559,6 +555,9 @@ const DashboardPage = (() => {
         if (!root || Layout.isDragging()) return;   /* 3.2: never redrawn under a drag */
         /* team view for whoever follows a team (team lead, managers); personal view otherwise */
         if (Permissions.canAny(["employees.team.view", "timeclock.team.view", "employees.manage"])) renderTeam(); else renderTechnician();
+        /* 4.9: "To get started" card (ticks itself), under the page title */
+        { const head = root.querySelector(".page-header"); if (head) head.insertAdjacentHTML("afterend", Welcome.startHtml()); else root.insertAdjacentHTML("afterbegin", Welcome.startHtml()); }
+        Welcome.wireStart(root, render);
     }
 
     function init() {

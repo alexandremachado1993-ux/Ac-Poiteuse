@@ -65,20 +65,36 @@ const TeamPage = (() => {
         const year = new Date().getFullYear();
         const g = Store.withUser(x.id, () => Hours.yearProgress(year));
         const team = Hours.defaultContract();
+        const canRate = Permissions.can("hours.payment.manage");
+        const rateList = canRate ? (Store.hourlyRates()[x.id] || []) : [];
+        const rateFor = c => { const r = rateList.find(y => y.from === c.from); return r ? r.rate : ""; };
         const row = (c, i) => '<tr data-contract="' + i + '"><td><input type="date" data-c="from" value="' + E(c.from) + '"' + dis + "></td>" +
             '<td><input type="number" data-c="weeklyHours" min="1" max="60" step="0.5" value="' + c.weeklyHours + '"' + dis + "></td>" +
             '<td><input type="number" data-c="normalHours" min="0" max="60" step="0.5" value="' + c.normalHours + '"' + dis + "></td>" +
             '<td><select data-c="workDays"' + dis + ">" + [5, 6].map(n => '<option value="' + n + '"' + (+c.workDays === n ? " selected" : "") + ">" + E(t("team.c.days" + n)) + "</option>").join("") + "</select></td>" +
+            (canRate ? '<td><input type="number" data-c="rate" min="0" step="0.01" max="999" value="' + E(rateFor(c)) + '" placeholder="€/h" aria-label="' + E(t("team.c.rate")) + '"></td>' : "") +
             '<td class="num">' + E(Utils.hours(Hours.monthlyHours(c))) + "</td>" +
             "<td>" + (manage ? '<button type="button" class="icon-button" data-c-remove="' + i + '" aria-label="' + E(t("team.c.remove")) + '">' + UI.icon("trash") + "</button>" : "") + "</td></tr>";
         return '<h3>' + E(t("team.c.title")) + "</h3>" +
             '<div class="grid-2"><label>' + E(t("team.c.leaveDate")) + '<input type="date" data-field="leaveDate" value="' + E(x.leaveDate || "") + '"' + dis + "></label>" +
             '<div class="info" style="align-self:end">' + E(t("team.c.target", { year: String(year), target: Utils.hours(g.target), valued: Utils.hours(g.valued) })) + "</div></div>" +
             '<div class="scroll"><table class="table contracts"><thead><tr><th>' + E(t("team.c.from")) + "</th><th>" + E(t("team.c.weekly")) + "</th><th>" + E(t("team.c.normal")) + "</th><th>" +
-            E(t("team.c.days")) + '</th><th class="num">' + E(t("team.c.monthly")) + "</th><th></th></tr></thead><tbody>" +
-            (Hours.contractsOf(x).map(row).join("") || '<tr><td colspan="6" class="muted">' + E(t("team.c.none", { weekly: String(team.weeklyHours), monthly: Utils.hours(Hours.monthlyHours(team)) })) + "</td></tr>") +
+            E(t("team.c.days")) + "</th>" + (canRate ? "<th>" + E(t("team.c.rate")) + "</th>" : "") + '<th class="num">' + E(t("team.c.monthly")) + "</th><th></th></tr></thead><tbody>" +
+            (Hours.contractsOf(x).map(row).join("") || '<tr><td colspan="' + (canRate ? 7 : 6) + '" class="muted">' + E(t("team.c.none", { weekly: String(team.weeklyHours), monthly: Utils.hours(Hours.monthlyHours(team)) })) + "</td></tr>") +
             "</tbody></table></div>" + (manage ? '<div class="actions"><button type="button" class="button" id="tmContractAdd">' + UI.icon("plus") + E(t("team.c.add")) + "</button></div>" : "") +
-            '<p class="info">' + E(t("team.c.info")) + "</p>";
+            (canRate && !Hours.contractsOf(x).length ? '<label>' + E(t("team.c.rate")) + ' <input type="number" data-rate-solo min="0" step="0.01" max="999" value="' + E(rateList.length ? rateList[0].rate : "") + '" style="max-width:8rem"> €/h</label>' : "") +
+            '<p class="info">' + E(t("team.c.info")) + (canRate ? " " + E(t("team.c.rateInfo")) : "") + "</p>" + documentsHtml(x);
+    }
+
+    /* 4.8: documents of the person (contract…): PDF / image kept in the browser, own storage key each */
+    function documentsHtml(x) {
+        const list = Store.documents(x.id), manage = Permissions.can("employees.manage") && Permissions.canSeeUser(Store.currentUserId(), x.id);
+        if (!list.length && !manage) return "";
+        return "<h3>" + E(t("team.doc.title")) + '</h3><div class="scroll"><table class="table"><tbody>' + (list.length ? list.map(d => "<tr><td>" + UI.icon("file") + " " + E(d.name) + "</td><td>" +
+            E(Math.max(1, Math.round(d.size / 1024)) + " Ko") + "</td><td>" + E(Utils.dateDmy(d.at.slice(0, 10))) + '</td><td><button type="button" class="button mini" data-doc-open="' + E(d.id) + '">' + E(t("team.doc.open")) + "</button>" +
+            (manage ? ' <button type="button" class="icon-button" data-doc-remove="' + E(d.id) + '" aria-label="' + E(t("common.delete")) + '">' + UI.icon("trash") + "</button>" : "") + "</td></tr>").join("")
+            : '<tr><td class="muted">' + E(t("team.doc.none")) + "</td></tr>") + "</tbody></table></div>" +
+            (manage ? '<div class="actions"><label class="button">' + UI.icon("upload") + E(t("team.doc.add")) + '<input type="file" id="tmDocFile" accept="application/pdf,image/png,image/jpeg" hidden></label></div><p id="tmDocMsg" class="info">' + E(t("team.doc.info", { max: String(Math.round(Store.DOC_MAX / 1000)) })) + "</p>" : "");
     }
 
     function fileHtml(x) {
@@ -99,8 +115,8 @@ const TeamPage = (() => {
             (f ? "</div>" + UI.tabs([["sheet", t("team.timesheet")], ["info", t("team.tab.profile")]], fileTab, "teamFile", "sub") +
                 (fileTab === "sheet" ? '<div class="grid cols-3">' +
                     UI.kpi(t("leave.available"), f.lb ? Utils.days(f.lb.available) : "—", "sun", "", f.lb ? t("dash.leaveSub", { pending: Utils.days(f.lb.pending) }) : t("leave.needHireDate")) +
-                    UI.kpi(t("leave.recoveryBalance"), Utils.hours(f.rb.total), "briefcase", f.rb.total < 0 ? "danger" : "", t("dash.upTo", { date: Utils.dateDmy(f.rb.upTo) })) +
-                    UI.kpi(t("leave.overtime"), Utils.hours(f.rb.counters.h25 + f.rb.counters.h50), "reports", "", t("leave.overtimeDetailInline", { h25: Utils.hours(f.rb.counters.h25), h50: Utils.hours(f.rb.counters.h50) })) +
+                    UI.kpi(t("lb.k.recover"), Utils.hours(f.rb.available), "briefcase", f.rb.available < 0 ? "danger" : "", t("lb.k.recoverSub", { taken: Utils.hours(f.rb.taken), days: Utils.days(f.rb.taken / (Store.org().dayHours || 7.8)) })) +
+                    UI.kpi(t("lb.k.pay", { from: Store.org().paidOvertimeFromWeek, to: Store.org().paidOvertimeToWeek }), Utils.hours(Math.max(0, f.rb.toPay)), "reports", "", t("lb.k.paySub", { left: Utils.hours(Math.max(0, f.rb.toPay - f.rb.payPaid)) }) + " · " + t("lb.r.toValidate") + " " + Utils.hours(f.rb.payPending)) +
                     '</div><p class="info">' + E(t(Permissions.can("timeclock.correction.approve") ? "team.sheetCorrectInfo" : "admin.readOnlyInfo")) + '</p><div id="tmSheet"></div>' : '<div class="card">')
                 : "") +
             (f && fileTab === "sheet" ? "" : '<div class="grid-2"><label>' + E(t("team.jobTitle")) + '<input type="text" data-field="jobTitle" maxlength="80" value="' + E(x.jobTitle) + '"' + (manage ? "" : " disabled") + "></label>" +
@@ -137,10 +153,12 @@ const TeamPage = (() => {
         else if (!section) section = "clockings";
         const people = x || section === "people";
         root.innerHTML = UI.pageHeader(t("nav.team"), t("team.subtitle"),
-                !people || x || !Permissions.can("employees.manage") ? "" : '<button type="button" class="button primary" id="tmNew">' + UI.icon("plus") + E(t("team.new")) + "</button>") +
-            '<p class="banner">' + E(t("admin.demoWarning")) + "</p>" +
+                (!people || x || !Permissions.can("employees.manage") ? "" : '<button type="button" class="button primary" id="tmNew">' + UI.icon("plus") + E(t("team.new")) + "</button>") +
+                (x ? "" : RegisterPanel.buttonHtml())) +
+            '<p class="banner">' + E(t("admin.demoWarning")) + "</p>" + (x ? "" : '<div id="tmImportBox"></div>') +
             (canClockings() && !x ? UI.tabs([["clockings", t("team.tab.clockings")], ["people", t("team.tab.people")]], section, "team") : "") +
             (x ? fileHtml(x) : section === "people" ? listHtml() : '<div id="tmClockings"></div>');
+        if (!x) RegisterPanel.attach(root, render);   /* 4.8: whole-workbook import (team lead, quality, director) */
         if (!x && section === "clockings") {
             ClockingsPage.init(root.querySelector("#tmClockings"));
             UI.onTabs(root, "team", k => { section = k; App.setSub("team", k); render(); });
@@ -175,17 +193,43 @@ const TeamPage = (() => {
         /* 4.5: contracts — saved as a whole list (a date per contract, the team rule before the first one) */
         const contracts = () => [].slice.call(root.querySelectorAll("tr[data-contract]")).map(tr => {
             const v = k => tr.querySelector('[data-c="' + k + '"]').value;
-            return { from: v("from"), weeklyHours: +v("weeklyHours"), normalHours: +v("normalHours"), workDays: +v("workDays") };
+            const rate = tr.querySelector('[data-c="rate"]');
+            return { from: v("from"), weeklyHours: +v("weeklyHours"), normalHours: +v("normalHours"), workDays: +v("workDays"), rate: rate ? rate.value : undefined };
         });
         const saveContracts = list => {
-            if (Store.updateUser(x.id, { contracts: list })) { render(); return; }
+            /* the gross hourly rate follows the contract line (same date) and lives apart: director only */
+            const rates = Permissions.can("hours.payment.manage") && list.some(c => c.rate !== undefined) ? list.filter(c => c.rate !== undefined).map(c => ({ from: c.from, rate: c.rate })) : null;
+            if (Store.updateUser(x.id, { contracts: list.map(c => ({ from: c.from, weeklyHours: c.weeklyHours, normalHours: c.normalHours, workDays: c.workDays })) })) {
+                if (rates && Store.setRates(x.id, rates) !== true) { q("#tmMsg").className = "error"; q("#tmMsg").textContent = t("pay.err.badRate"); return; }
+                render(); return;
+            }
             q("#tmMsg").className = "error"; q("#tmMsg").textContent = t("team.c.refused");
         };
         root.querySelectorAll("tr[data-contract] [data-c]").forEach(f => f.addEventListener("change", () => saveContracts(contracts())));
         root.querySelectorAll("[data-c-remove]").forEach(b => b.addEventListener("click", () => saveContracts(contracts().filter((c, i) => i !== +b.dataset.cRemove))));
+        if (q("[data-rate-solo]")) q("[data-rate-solo]").addEventListener("change", e => {
+            if (Store.setRates(x.id, [{ from: "", rate: e.target.value }]) !== true) { q("#tmMsg").className = "error"; q("#tmMsg").textContent = t("pay.err.badRate"); } else render();
+        });
+        root.querySelectorAll("[data-doc-open]").forEach(b => b.addEventListener("click", () => {
+            const url = Store.documentData(b.dataset.docOpen);
+            if (!url) return;
+            const w = window.open("", "_blank");
+            if (w) w.document.write('<!DOCTYPE html><title>' + E(t("team.doc.title")) + '</title><body style="margin:0"><iframe src="' + url + '" style="border:0;width:100%;height:100vh"></iframe></body>');
+        }));
+        root.querySelectorAll("[data-doc-remove]").forEach(b => b.addEventListener("click", () => { if (confirm(t("team.doc.confirmRemove"))) { Store.removeDocument(b.dataset.docRemove); render(); } }));
+        if (q("#tmDocFile")) q("#tmDocFile").addEventListener("change", e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const res = Store.addDocument(x.id, { name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result) });
+                if (res === true) render(); else { q("#tmDocMsg").className = "error"; q("#tmDocMsg").textContent = t("team.doc.err." + res, { max: String(Math.round(Store.DOC_MAX / 1000)) }); }
+            };
+            reader.readAsDataURL(file);
+        });
         if (q("#tmContractAdd")) q("#tmContractAdd").addEventListener("click", () => {
             const list = contracts(), last = list[list.length - 1] || Hours.defaultContract();
-            saveContracts(list.concat([{ from: Utils.isoLocal(Date.now()), weeklyHours: last.weeklyHours, normalHours: last.normalHours, workDays: last.workDays || 5 }]));
+            saveContracts(list.concat([{ from: Utils.isoLocal(Date.now()), weeklyHours: last.weeklyHours, normalHours: last.normalHours, workDays: last.workDays || 5, rate: last.rate }]));
         });
         root.querySelectorAll("[data-reset]").forEach(b => b.addEventListener("click", () => {
             if (!confirm(t("admin.confirmReset", { name: x.name }))) return;

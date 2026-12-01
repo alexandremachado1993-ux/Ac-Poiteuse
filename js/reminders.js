@@ -80,7 +80,7 @@ const Reminders = (() => {
         const running = Store.runningEntry();
         const v = seen();
         const found = [];
-        Store.checkWeekOver();   /* 4.7.5: the running timer may have crossed the weekly base */
+        Store.checkWeekOver(); Store.checkRest();   /* 4.7.5: the running timer may have crossed the weekly base */
 
         function add(key, text, level) {
             found.push({ key, text, level: level || "info" });

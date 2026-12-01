@@ -61,6 +61,8 @@ const Store = (() => {
         /* 3.2: arrangement of the dashboard per view ("me", "lead", "quality", "director"):
            { order: [block ids], hidden: [block ids], sizes: { id: width in twelfths } } — display only (layout.js) */
         dashLayout: {},
+        startHidden: false,           /* 4.9: "To get started" card of the home page hidden by the person */
+        visited: {},                  /* 4.9: pages already opened (ticks the "To get started" card) */
         introDone: false,             /* 3.3: first sign-in presentation seen (welcome.js) */
         reportExport: {}              /* 4.4: last choices of the report export window (page-reports.js) */
     };
@@ -114,13 +116,13 @@ const Store = (() => {
         /* ---- 3.0: hours computed like the managers' register "OK" (rules 11.1 → 11.8, defaults = register) ---- */
         hoursMethod: "register",      /* "register" (sheet "OK") | "countdown" (2.9.1: weekly balance carried, credit at 1 h) */
         overtimeRecoveryRate: 0.25,   /* every hour above the week goal is valued × 1.25 */
-        overtime50InRecovery: false,  /* 11.2: hours above the 43rd valued × 1.5 instead of × 1.25 */
+        overtime50InRecovery: true,   /* 11.2: hours above the 43rd valued × 1.5 instead of × 1.25 (register default since 4.8) */
         negativeWeeks: "zero",        /* 11.3: a week under the goal counts 0 ("zero") or its shortfall is deducted ("carry") */
         timeOffReducesGoal: false,    /* 11.4: a day of time off lowers the week goal by dayHours */
-        leaveReducesGoal: false,      /* 11.5: a day of paid leave lowers the week goal by dayHours */
+        leaveReducesGoal: true,       /* 11.5: a day of paid leave lowers the week goal by dayHours (register default since 4.8) */
         premiumsBeforeOvertime: true, /* 11.6: night / holiday premiums added to the hours before the × 1.25 */
-        paidOvertimeFromWeek: 22,     /* 11.7: weeks whose overtime is PAID, not banked (0 = none) */
-        paidOvertimeToWeek: 39,
+        paidOvertimeFromWeek: 23,     /* 11.7: weeks whose overtime is PAID, not banked (0 = none): campaign S23 → S40 (4.8) */
+        paidOvertimeToWeek: 40,
         sundayRate: 1,                /* 10.7: Sunday hours worked exceptionally, + 100 % (agreement art. 146), separate counter */
         /* ---- 3.0: leave (decisions of 10/11/2026, open points = proposals) ---- */
         leaveSingleDecision: true,    /* 10.1: the first decision of the team lead, the quality manager or the director is final */
@@ -128,9 +130,20 @@ const Store = (() => {
         leaveNoticeShort: 2,          /* 1 day of leave → asked 2 days ahead */
         leaveNoticeMid: 7,            /* 10.4: 2 to 5 days → 1 week ahead */
         leaveNoticeLong: 14,          /* more than 5 days → 2 weeks ahead */
+        unlockEscalationDays: 5,      /* 4.9.1: a technician's unlock request left unanswered this long → the team lead is told and may take over */
         leaveNoticeBlocks: false,     /* 10.5: a late request is only flagged (true = refused) */
         idleLogoutMinutes: 15,        /* 3.0: automatic sign-out after 15 min without any action (0 = off) */
-        rulesVersion: 31              /* version of the rule defaults (migration of older values) */
+        /* ---- 4.8: matching the managers' register (all optional, off by default except the defaults above) ---- */
+        dayAttribution: "start",     /* "split" = an activity crossing midnight is cut at midnight; "start" = whole on its start day (register) */
+        nightMethod: "register",           /* "app" = night hours really worked; "register" = the register's formula on the typed start / end of the day */
+        restDailyHours: 11,           /* alert: less than 11 h of rest between two days (0 = off) */
+        restWeeklyHours: 35,          /* alert: no weekly rest of 35 h in a completed week (0 = off) */
+        maxWeekHours: 48,             /* alert: more than 48 h worked in a week (0 = off) */
+        rulesVersion: 33,             /* version of the rule defaults (migration of older values) */
+        /* 4.7.11: family-event leave of the metallurgy convention the technicians may request (family-events.js; the managers untick what does not apply) */
+        fam_childMarriage: true, fam_birth: true, fam_adoption: true, fam_childDeath25: true, fam_mourningChild: true, fam_spouseDeath: true,
+        fam_parentDeath: true, fam_childIllness: true, fam_childDeathU25: true, fam_ownMarriage: true, fam_spouseDeathKids: true,
+        fam_grandparentDeath: true, fam_grandchildDeath: true, fam_sickChild: true, fam_sickChildMore: true
     };
     const TEAM_KEYS_IN_SETTINGS = ["countShortBreaks", "autoStopTime", "longTimerAlertH", "breakReminderH"];
     /* personal-settings keys removed in 2.2 / 2.4: an old personal backup may still hold them; harmless, ignored */
@@ -164,6 +177,7 @@ const Store = (() => {
 
     let data = null;
     let current = "";           /* id of the signed-in account */
+    let trusted = 0;            /* 4.9.1: > 0 inside asTrusted() */
     const listeners = [];
     let readFailed = false;
     let batchDepth = 0;
@@ -180,10 +194,10 @@ const Store = (() => {
     function empty() {
         return { version: FORMAT_VERSION, deviceId: Utils.uid("dev"), org: Object.assign({}, DEFAULT_ORG),
             sections: SEED_SECTIONS.map(x => Object.assign({}, x)), users: [], clients: [], perUser: {},
-            grants: [], accessRequests: [], correctionRequests: [], leaveMovements: [], audit: [], notifications: [], weekValidations: [] };
+            grants: [], accessRequests: [], correctionRequests: [], leaveMovements: [], payments: [], rates: {}, documents: [], audit: [], notifications: [], weekValidations: [] };
     }
 
-    const COLLECTIONS = ["grants", "accessRequests", "correctionRequests", "leaveMovements", "audit", "notifications", "weekValidations"];
+    const COLLECTIONS = ["grants", "accessRequests", "correctionRequests", "leaveMovements", "payments", "audit", "notifications", "weekValidations"];
 
     /* User from any version: "active" (≤ 2.7) becomes accountStatus; old roles kept */
     function normaliseUser(x) {
@@ -221,6 +235,14 @@ const Store = (() => {
         out.deviceId = raw.deviceId || out.deviceId;
         out.sections = Array.isArray(raw.sections) && raw.sections.length ? raw.sections : out.sections;
         COLLECTIONS.forEach(k => { out[k] = Array.isArray(raw[k]) ? raw[k] : []; });
+        /* 4.8: gross hourly rate of a person, DATED like the contracts: rates[userId] = [{ from, rate }] (a single number of the first 4.8 builds becomes one open-ended rate) */
+        out.rates = {};
+        if (raw.rates && typeof raw.rates === "object" && !Array.isArray(raw.rates)) Object.keys(raw.rates).forEach(id => {
+            const v = raw.rates[id];
+            const list = Array.isArray(v) ? v : (+v > 0 ? [{ from: "", rate: +v }] : []);
+            out.rates[id] = list.filter(r => r && +r.rate > 0 && (r.from === "" || /^\d{4}-\d{2}-\d{2}$/.test(r.from))).map(r => ({ from: r.from, rate: +r.rate })).sort((a, b) => a.from < b.from ? -1 : 1);
+        });
+        out.documents = Array.isArray(raw.documents) ? raw.documents : [];   /* 4.8: metadata of the contract documents (the content is kept apart) */
         const pu = raw.perUser && typeof raw.perUser === "object" ? raw.perUser : {};
         /* Team rules: kept when present; before 2.4 some lived in the personal
            settings: take them from the first account that had them. */
@@ -245,6 +267,19 @@ const Store = (() => {
             if (!("leaveDayMode" in raw.org) && Math.abs((Number(raw.org.leaveDaysPerMonth) || 2.5) - 2.5) < 1e-9) out.org.leaveDaysPerMonth = 25 / 12;
             else if (!("leaveDayMode" in raw.org)) out.org.leaveDayMode = "monSat";   /* a custom rate keeps the old counting */
             out.org.rulesVersion = 31;
+        }
+        /* 4.8: the register's rules become the defaults — only values still equal to the OLD defaults move */
+        if (raw.org && (Number(out.org.rulesVersion) || 0) < 32) {
+            if (raw.org.overtime50InRecovery === false) out.org.overtime50InRecovery = true;
+            if (raw.org.leaveReducesGoal === false) out.org.leaveReducesGoal = true;
+            if (Number(raw.org.paidOvertimeFromWeek) === 22 && Number(raw.org.paidOvertimeToWeek) === 39) { out.org.paidOvertimeFromWeek = 23; out.org.paidOvertimeToWeek = 40; }
+            out.org.rulesVersion = 32;
+        }
+        /* 4.9: the register's night rules become the defaults too — only the OLD defaults move (a choice made by a manager stays) */
+        if (raw.org && (Number(out.org.rulesVersion) || 0) < 33) {
+            if (!raw.org.dayAttribution || raw.org.dayAttribution === "split") out.org.dayAttribution = "start";
+            if (!raw.org.nightMethod || raw.org.nightMethod === "app") out.org.nightMethod = "register";
+            out.org.rulesVersion = 33;
         }
         delete out.org.saturdayHolidayReduces;
         /* 3.2: English values of the leave counting (3.1 stored the French words) */
@@ -805,7 +840,8 @@ const Store = (() => {
     /* Live clocking creates entries freely; a MANUAL entry or an IMPORT is a
        correction: "timeclock.correction.approve" only (request of 06/11/2026). */
     function addEntry(fields) {
-        if ((fields.manual || fields.imported) && !allowed("timeclock.correction.approve")) return null;
+        if (fields.manual && !allowed("timeclock.correction.approve")) return null;
+        if (fields.imported && !allowed("timeclock.correction.approve") && !allowed("timeclock.import")) return null;   /* 4.8: the team lead may import (his technicians only: the screen checks the perimeter) */
         const e = {
             id: Utils.uid("en"),
             category: fields.category,
@@ -819,9 +855,11 @@ const Store = (() => {
             imported: !!fields.imported,
             edited: false,
             toCheck: !!fields.toCheck,
+            registerEnd: !!fields.registerEnd,   /* 4.8: end typed "0:30" in the register (see Segments, nightMethod "register") */
             history: [],
             synced: false
         };
+        if (Number.isFinite(fields.typedEnd)) e.typedEnd = fields.typedEnd;   /* 4.8: end typed in the register (night formula) */
         u().entries.push(e);
         save(); notify();
         return copy(e);
@@ -862,6 +900,40 @@ const Store = (() => {
         if (!ownRunning) log("timesheet.entryDeleted", owner(), { category: e.category, start: e.start, end: e.end }, null, reason);
         save(); notify();
         return true;
+    }
+
+    /* 4.8: a re-import replaces the entries an EARLIER register import created for a day (never the person's own clockings).
+       Needs the import right (or the correction right); a locked week is left alone. Returns true when every entry was removed. */
+    function removeImportedEntries(ids, force) {
+        if (!allowed("timeclock.import") && !allowed("timeclock.correction.approve")) return false;
+        const list = u().entries.filter(x => ids.indexOf(x.id) >= 0 && x.imported === true);
+        if (list.length !== ids.length || (!force && list.some(x => isLockedDay(owner(), x.start)))) return false;   /* force: the person in charge confirmed that the register replaces validated weeks too (4.9) */
+        u().entries = u().entries.filter(x => ids.indexOf(x.id) < 0);
+        list.forEach(x => log("timesheet.entryDeleted", owner(), { category: x.category, start: x.start, end: x.end }, null, "register re-import"));
+        save(); notify();
+        return true;
+    }
+
+    /* 4.9: own clockings that duplicate a register day, removed when the person in charge confirmed that the register is the
+       reference — validated weeks included (the register's hours count as validated). Never touches a running entry. */
+    function removeLiveEntries(ids) {
+        if (!allowed("timeclock.import") && !allowed("timeclock.correction.approve")) return false;
+        const list = u().entries.filter(x => ids.indexOf(x.id) >= 0 && x.imported !== true && x.end != null);
+        if (list.length !== ids.length) return false;
+        u().entries = u().entries.filter(x => ids.indexOf(x.id) < 0);
+        list.forEach(x => log("timesheet.entryDeleted", owner(), { category: x.category, start: x.start, end: x.end }, null, "register import: duplicate"));
+        save(); notify();
+        return true;
+    }
+
+    /* 4.8: approved single-day leave / time off created by an import, between two dates (re-import of the register) */
+    function removeImportedRequests(from, to) {
+        if (!allowed("timeclock.import") && !allowed("timeclock.correction.approve")) return 0;
+        const gone = u().requests.filter(x => x.imported === true && x.status === "approved" && x.startDate === x.endDate && x.startDate >= from && x.startDate <= to);
+        if (!gone.length) return 0;
+        u().requests = u().requests.filter(x => gone.indexOf(x) < 0);
+        save(); notify();
+        return gone.length;
     }
 
     /* ---------------- Correction of a day (06/11/2026) ----------------
@@ -905,6 +977,9 @@ const Store = (() => {
        reports of that day answered. Returns true or an error code. */
     function correctDay(o) {
         if (!allowed("timeclock.correction.approve")) return "forbidden";
+        return applyDay(o);
+    }
+    function applyDay(o) {
         if (!String(o.reason || "").trim()) return "reasonRequired";
         const uid = o.userId || current;
         if (current && uid !== current && !Permissions.canSeeUser(current, uid)) return "forbidden";
@@ -967,6 +1042,70 @@ const Store = (() => {
             { name: (user(uid) || {}).name, date: Utils.dateDmy(r.date) });
         save(); notify();
         return copy(r);
+    }
+
+    /* ---------------- Hours proposed after a forgotten clocking (4.9.1, option B) ----------------
+       The technician (or his team lead for him) proposes the real hours of a day with a reason. NOTHING counts until the
+       team lead or a manager accepts: then the day is written as a manual correction (reason kept, who accepted it). */
+    const hhmm = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || "");
+    const dayHasEntries = (uid, iso) => withUser(uid, () => u().entries.some(e => Utils.isoLocal(e.start) === iso));
+    function proposeHours(o) {
+        const uid = o.userId || current;
+        if (!current || !allowed(uid === current ? "timeclock.report_issue" : "timeclock.correction.request")) return "forbidden";
+        if (uid !== current && !Permissions.canSeeUser(current, uid)) return "forbidden";
+        const text = String(o.text || "").trim();
+        if (!text) return "textRequired";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date || "")) return "badDate";
+        if (o.date > Utils.isoLocal(Date.now())) return "future";
+        if (!hhmm(o.start) || !hhmm(o.end) || !(o.start < o.end)) return "badTimes";
+        const l = o.lunchStart || o.lunchEnd ? { start: o.lunchStart, end: o.lunchEnd } : null;
+        if (l && (!hhmm(l.start) || !hhmm(l.end) || !(l.start < l.end) || !(l.start > o.start && l.end < o.end))) return "badLunch";
+        if (isLockedDay(uid, Utils.timestamp(o.date, "12:00"))) return "weekLocked";
+        if (d().correctionRequests.some(r => r.userId === uid && r.date === o.date && r.status === "open" && r.proposal)) return "alreadyOpen";
+        if (dayHasEntries(uid, o.date)) return "dayHasEntries";   /* a day already clocked is corrected by a manager (error report), never doubled */
+        const r = { id: Utils.uid("cr"), userId: uid, date: o.date, text, requestedBy: current, requestedAt: new Date().toISOString(),
+            status: "open", closedBy: "", closedAt: null, comment: "", proposal: { start: o.start, end: o.end, lunch: l } };
+        d().correctionRequests.push(r);
+        log("timesheet.hoursProposed", uid, null, { date: r.date, start: o.start, end: o.end }, text);
+        const deciders = d().users.filter(x => x.id !== uid && x.accountStatus !== "disabled" && Permissions.canSeeUser(x.id, uid) &&
+            (Permissions.has(x.id, "timesheet.week.review") || Permissions.has(x.id, "timeclock.correction.approve"))).map(x => x.id);
+        notifyUsers(deciders.concat(uid !== current ? [uid] : []), "timesheet.proposal", { name: (user(uid) || {}).name, date: Utils.dateDmy(r.date) });
+        save(); notify();
+        return copy(r);
+    }
+
+    function canDecideProposal(r) {
+        return !!current && !!r && !!r.proposal && r.status === "open" && r.userId !== current &&
+            (allowed("timesheet.week.review") || allowed("timeclock.correction.approve")) && Permissions.canSeeUser(current, r.userId);
+    }
+
+    /* decision "accept" | "reject" (a refusal needs a comment) */
+    function decideProposal(id, decision, comment) {
+        const r = d().correctionRequests.find(x => x.id === id);
+        if (!r || !r.proposal || r.status !== "open") return "notOpen";
+        if (!canDecideProposal(r)) return "forbidden";
+        const c = String(comment || "").trim();
+        if (decision === "reject") return closeProposal(r, "rejected", c);
+        if (decision !== "accept") return "badStatus";
+        if (isLockedDay(r.userId, Utils.timestamp(r.date, "12:00"))) return "weekLocked";
+        if (dayHasEntries(r.userId, r.date)) return "dayHasEntries";
+        const p = r.proposal;
+        const res = asTrusted(() => applyDay({ userId: r.userId, entryId: null,
+            fields: { category: "work", start: Utils.timestamp(r.date, p.start), end: Utils.timestamp(r.date, p.end), note: "" },
+            lunch: p.lunch ? { start: Utils.timestamp(r.date, p.lunch.start), end: Utils.timestamp(r.date, p.lunch.end) } : null,
+            reason: r.text + " — " + (user(current) || {}).name }));
+        if (res !== true) return res;
+        const done = d().correctionRequests.find(x => x.id === id);
+        if (done && done.status === "open") { done.status = "done"; done.closedBy = current; done.closedAt = new Date().toISOString(); done.comment = c; save(); }
+        return true;
+    }
+    function closeProposal(r, status, comment) {
+        if (status === "rejected" && !comment) return "commentRequired";
+        r.status = status; r.closedBy = current; r.closedAt = new Date().toISOString(); r.comment = comment;
+        log("timesheet.correctionClosed", r.userId, { status: "open" }, { status, date: r.date }, comment);
+        notifyUsers([r.userId, r.requestedBy], "timesheet.correction." + status, { date: Utils.dateDmy(r.date) });
+        save(); notify();
+        return true;
     }
 
     /* Reports visible to the actor: their own, those they made, and those of
@@ -1043,7 +1182,7 @@ const Store = (() => {
     function noticeOf(r, ownerId) {
         const o = d().org;
         const n = typeof Leave !== "undefined" ? withUser(ownerId, () => Leave.workingDaysOf(r, profile())) : 1;
-        const required = n <= 1 ? Number(o.leaveNoticeShort) || 0 : n <= 5 ? Number(o.leaveNoticeMid) || 0 : Number(o.leaveNoticeLong) || 0;
+        const required = r.type === "family_event" ? 0 : n <= 1 ? Number(o.leaveNoticeShort) || 0 : n <= 5 ? Number(o.leaveNoticeMid) || 0 : Number(o.leaveNoticeLong) || 0;
         const given = Math.round((Utils.utcDate(r.startDate) - Utils.utcDate(Utils.isoLocal(Date.now()))) / 86400000);
         return { days: n, required, given, late: given < required };
     }
@@ -1104,6 +1243,9 @@ const Store = (() => {
         const isoDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "") && Utils.isoLocal(Utils.localDate(s)) === s;
         if (!isoDay(fields.startDate) || !isoDay(fields.endDate) || fields.endDate < fields.startDate) return null;
         if (fields.type === "other" && !String(fields.comment || "").trim()) return null;   /* "other": comment required */
+        /* 4.7.11: a family event of the convention must be a listed, enabled event within its number of days (family-events.js) */
+        if (fields.type === "family_event" && fields.__approvedHistory !== true && typeof FamilyEvents !== "undefined" &&
+            FamilyEvents.check(fields, u().requests, "") !== "") return null;
         if (fields.__approvedHistory !== true && fields.draft !== true && d().org.leaveNoticeBlocks && current === owner() &&
             noticeOf(fields, owner()).late) return null;   /* 10.5: late requests refused when the rule says so */
         const r = {
@@ -1114,11 +1256,16 @@ const Store = (() => {
             /* 3.0: half day — only on a one-day request: "am" (morning) | "pm" (afternoon) */
             half: fields.startDate === fields.endDate && (fields.half === "am" || fields.half === "pm") ? fields.half : "",
             comment: fields.comment || "",
+            event: fields.type === "family_event" && fields.event ? String(fields.event) : "",
+            eventGroup: "",
             status: fields.__approvedHistory === true ? "approved" : "draft",
             imported: !!fields.imported,
             createdAt: new Date().toISOString(),
             decidedBy: "", decidedAt: null, history: [], review: null, decisionComment: "", bypassReason: ""
         };
+        /* 4.9.1: time off imported from the register is in HOURS (a partial day keeps its exact amount) */
+        if (fields.__approvedHistory === true && r.type === "time_off" && r.startDate === r.endDate && Number(fields.hours) > 0) r.hours = Math.round(Number(fields.hours) * 1000) / 1000;
+        if (r.event) r.eventGroup = fields.eventGroup || r.id;   /* the first request of an event starts its occurrence */
         u().requests.push(r);
         if (r.status === "draft") {
             log("leave.created", owner(), null, { type: r.type, start: r.startDate, end: r.endDate });
@@ -1134,6 +1281,10 @@ const Store = (() => {
     function updateDraft(id, fields) {
         const r = ownRequest(id);
         if (!r || r.status !== "draft") return false;
+        if (r.type === "family_event" && r.event && typeof FamilyEvents !== "undefined") {   /* 4.7.11: the dates keep within the event's days */
+            const f = Object.assign({}, r, { startDate: "startDate" in fields ? fields.startDate : r.startDate, endDate: "endDate" in fields ? fields.endDate : r.endDate });
+            if (FamilyEvents.check(f, u().requests, r.id) !== "") return false;
+        }
         ["type", "startDate", "endDate", "comment", "half"].forEach(k => { if (k in fields) r[k] = fields[k]; });
         if (r.startDate !== r.endDate || (r.half !== "am" && r.half !== "pm")) r.half = "";
         save(); notify();
@@ -1252,6 +1403,102 @@ const Store = (() => {
 
     const leaveMovements = userId => copy(d().leaveMovements.filter(m => !userId || m.userId === userId));
 
+    /* ---------- 4.8: payments of the hours that are due ----------
+       The director records what has been PAID (Sundays, campaign weeks S23-S40). Everybody who sees the person sees
+       the totals (paid / due / left); only the director sees and edits the list of payments. */
+    const PAY_KINDS = ["sunday", "campaign"];
+    function paidTotals(userId) {
+        const id = userId || owner(), out = { sunday: 0, campaign: 0 };   /* + amount: EUR paid, at the rate of the day of each payment */
+        out.amount = 0;
+        d().payments.forEach(p => { if (p.userId === id && out[p.kind] !== undefined) { out[p.kind] += p.hours; out.amount += rateAllowed() ? (p.amount || 0) : 0; } });
+        return out;
+    }
+    function payments(userId) {
+        if (!allowed("hours.payment.manage")) return [];
+        return copy(d().payments.filter(p => !userId || p.userId === userId)).sort((a, b) => b.at.localeCompare(a.at));
+    }
+    function addPayment(ownerId, kind, hours, note, amount) {   /* amount (EUR): given by the payment sheet, else hours × rate of the day */
+        if (!allowed("hours.payment.manage")) return "forbidden";
+        const n = Math.round(Number(hours) * 10000) / 10000;
+        if (PAY_KINDS.indexOf(kind) < 0 || !isFinite(n) || n === 0 || !user(ownerId)) return "badHours";
+        d().payments.push({ id: Utils.uid("pay"), userId: ownerId, kind, hours: n, at: new Date().toISOString(), by: current, note: String(note || "").trim().slice(0, 200),
+            amount: amount != null && isFinite(+amount) ? Math.round(+amount * 100) / 100 : (rateOn(ownerId, Utils.isoLocal(Date.now())) || 0) * n });
+        log("pay.recorded", ownerId, null, { kind, hours: n }, String(note || "").trim());
+        notifyUsers([ownerId], kind === "sunday" ? "pay.recorded.sunday" : "pay.recorded.campaign", { hours: n, name: (user(current) || {}).name });
+        save(); notify();
+        return true;
+    }
+    /* Gross hourly rate (EUR) of each person, dated like the contracts: only the director reads and writes it */
+    const rateAllowed = () => allowed("hours.payment.manage");
+    function hourlyRates() { return rateAllowed() ? copy(d().rates) : {}; }
+    /* Rate in force on a day: the last one starting on or before it, else the first one (the oldest known) */
+    function rateOn(userId, iso) {
+        const list = rateAllowed() ? (d().rates[userId] || []) : [];
+        if (!list.length) return null;
+        let r = list[0];
+        list.forEach(x => { if (x.from <= iso) r = x; });
+        return r.rate;
+    }
+    /* list = [{ from, rate }]; an empty list removes the rates of the person */
+    function setRates(userId, list) {
+        if (!rateAllowed()) return "forbidden";
+        if (!user(userId) || !Array.isArray(list)) return "badHours";
+        const clean = [];
+        for (const r of list) {
+            const n = Math.round(Number(String(r.rate == null ? "" : r.rate).replace(",", ".")) * 100) / 100;
+            if (String(r.rate == null ? "" : r.rate).trim() === "") continue;
+            if (!isFinite(n) || n <= 0 || n > 999 || !(r.from === "" || /^\d{4}-\d{2}-\d{2}$/.test(r.from))) return "badRate";
+            clean.push({ from: r.from, rate: n });
+        }
+        clean.sort((a, b) => a.from < b.from ? -1 : 1);
+        if (JSON.stringify(clean) === JSON.stringify(d().rates[userId] || [])) return true;
+        if (clean.length) d().rates[userId] = clean; else delete d().rates[userId];
+        log("pay.rateSet", userId, null, null, "");
+        save(); notify();
+        return true;
+    }
+    /* One rate for the whole period (a person without a dated contract line) */
+    function setHourlyRate(userId, value) { return setRates(userId, [{ from: "", rate: value }]); }
+    /* ---------- 4.8: documents of a person (contract…) ----------
+       Metadata live in the data (d().documents); the content (data URL) is kept under its own storage key, so that a full
+       storage can never damage the main data. Managers of accounts add and remove; the person reads his own. */
+    const DOC_TYPES = ["application/pdf", "image/png", "image/jpeg"], DOC_MAX = 1000000, DOC_TOTAL = 3000000;
+    const docKey = id => "acp-doc-" + id;
+    const docManage = userId => allowed("employees.manage") && !!current && Permissions.canSeeUser(current, userId);
+    const docView = userId => docManage(userId) || (!!current && current === userId);
+    function documents(userId) { return docView(userId) ? copy(d().documents.filter(x => x.userId === userId)).sort((a, b) => b.at.localeCompare(a.at)) : []; }
+    function addDocument(userId, f) {
+        if (!docManage(userId)) return "forbidden";
+        if (!f || DOC_TYPES.indexOf(f.type) < 0 || typeof f.dataUrl !== "string") return "badType";
+        if (!(f.size > 0) || f.size > DOC_MAX) return "tooBig";
+        if (d().documents.reduce((n, x) => n + (x.size || 0), 0) + f.size > DOC_TOTAL) return "full";
+        const id = Utils.uid("doc");
+        if (!StorageAdapter.set(docKey(id), f.dataUrl)) return "full";
+        d().documents.push({ id, userId, name: String(f.name || "document").slice(0, 120), type: f.type, size: f.size, at: new Date().toISOString(), by: current });
+        log("doc.added", userId, null, { name: String(f.name || "").slice(0, 120) }, "");
+        save(); notify();
+        return true;
+    }
+    function documentData(id) { const x = d().documents.find(y => y.id === id); return x && docView(x.userId) ? StorageAdapter.get(docKey(id)) : null; }
+    function removeDocument(id) {
+        const x = d().documents.find(y => y.id === id);
+        if (!x || !docManage(x.userId)) return false;
+        StorageAdapter.remove(docKey(id));
+        d().documents = d().documents.filter(y => y.id !== id);
+        log("doc.removed", x.userId, { name: x.name }, null, "");
+        save(); notify();
+        return true;
+    }
+
+    function removePayment(id) {
+        const p = d().payments.find(x => x.id === id);
+        if (!p || !allowed("hours.payment.manage")) return false;
+        d().payments = d().payments.filter(x => x.id !== id);
+        log("pay.removed", p.userId, { kind: p.kind, hours: p.hours }, null, "");
+        save(); notify();
+        return true;
+    }
+
     /* ---------- 3.0: absence of a manager (replacement rules 8 and 9) ---------- */
     /* A manager declares "away from … to …" (profile); while away, the others decide
        in his place: team lead away → quality / director validate the weeks directly;
@@ -1351,7 +1598,7 @@ const Store = (() => {
 
     /* Approved history (managers' register import): managers only */
     function addApprovedRequest(fields) {
-        if (!allowed("timeclock.correction.approve")) return null;
+        if (!allowed("timeclock.correction.approve") && !allowed("timeclock.import")) return null;
         const duplicate = u().requests.some(x => x.type === fields.type && x.startDate === fields.startDate &&
             x.endDate === fields.endDate && x.status === "approved");
         if (duplicate) return null;
@@ -1528,7 +1775,7 @@ const Store = (() => {
             notifyUsers(watchersOf(current), "clock.urgent", { name: (user(current) || {}).name, time: Utils.clock(now) });
         }
         save(); notify();
-        checkWeekOver();
+        checkWeekOver(); checkRest();
         return copy(e);
     }
 
@@ -1558,6 +1805,62 @@ const Store = (() => {
         save(); notify();
     }
 
+    /* 4.8: rest alerts, once each — less than restDailyHours between two days, no weekly rest of restWeeklyHours in the
+       last completed week, more than maxWeekHours worked this week. The technician AND the people who watch him
+       (team lead, quality, director in his perimeter) are told. */
+    function checkRest() {
+        if (!current || owner() !== current || typeof Hours === "undefined" || typeof Segments === "undefined") return;
+        const me = user(current);
+        if (!me || me.role !== "technician") return;
+        const o = d().org, now = Date.now(), H = 3600000;
+        const sent = u().restSent || (u().restSent = []);
+        const done = u().entries.filter(e => e.start <= now && Segments.isCounted(e.category, settings()))
+            .map(e => ({ start: e.start, end: e.end == null ? now : e.end })).sort((a, b) => a.start - b.start);
+        const tell = (key, type, params, audit) => {
+            if (sent.indexOf(key) >= 0) return;
+            sent.push(key); if (sent.length > 40) sent.splice(0, sent.length - 40);
+            log(type === "clock.rest11" ? "clock.rest11" : type === "clock.rest35" ? "clock.rest35" : "clock.rest48", current, null, Object.assign({ key }, params));
+            const who = watchersOf(current).concat([current]);
+            notifyUsers(who, type, Object.assign({ name: me.name }, params), "", true);
+        };
+        const dayStart = ms => { const x = new Date(ms); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+        /* 11 h: first activity of a day against the last one before it */
+        if (Number(o.restDailyHours) > 0 && done.length) {
+            const today = dayStart(now);
+            const first = done.find(e => e.start >= today);
+            const before = done.filter(e => e.end <= today + 6 * H && e.start < today);
+            if (first && before.length) {
+                const gap = first.start - before[before.length - 1].end;
+                if (gap >= 0 && gap < o.restDailyHours * H)
+                    tell("r11-" + Utils.isoLocal(today), "clock.rest11", { date: Utils.dateDmy(Utils.isoLocal(today)), hours: String(Math.floor(gap / H)), min: String(Math.round((gap % H) / 60000)), limit: String(o.restDailyHours) });
+            }
+        }
+        /* 35 h: last completed week (checked from the first activity of the following week) */
+        const cur = Hours.isoWeek(Utils.utcDate(Utils.isoLocal(now)));
+        if (Number(o.restWeeklyHours) > 0) {
+            const mon = Hours.mondayOf(cur.year, cur.week); mon.setUTCDate(mon.getUTCDate() - 7);
+            const prev = Hours.isoWeek(mon);
+            const from = Utils.localDate(Hours.isoDayOf(prev.year, prev.week, 0)).getTime();
+            const to = Utils.localDate(Hours.isoDayOf(cur.year, cur.week, 0)).getTime();
+            const inside = done.filter(e => e.start >= from && e.start < to);
+            const next = done.find(e => e.start >= to);
+            if (inside.length >= 2 && next) {
+                const pts = inside.concat([next]);
+                let best = 0;
+                for (let i = 1; i < pts.length; i++) best = Math.max(best, pts[i].start - pts[i - 1].end);
+                if (best < o.restWeeklyHours * H)
+                    tell("r35-" + prev.year + "-" + prev.week, "clock.rest35", { week: String(prev.week), hours: String(Math.floor(best / H)), limit: String(o.restWeeklyHours) });
+            }
+        }
+        /* 48 h: this week */
+        if (Number(o.maxWeekHours) > 0) {
+            const s = Hours.weekSummary(Segments.weekSheet(cur.year, cur.week, u().entries, settings(), now));
+            if (s.worked > o.maxWeekHours + 1e-9)
+                tell("r48-" + cur.year + "-" + cur.week, "clock.rest48", { week: String(cur.week), hours: Utils.hours(s.worked), limit: String(o.maxWeekHours) });
+        }
+        save(); notify();
+    }
+
     /* Departure (or the end of the running activity). `at` (optional) ≤ now. */
     function stopClock(at) {
         if (!current || owner() !== current) return false;
@@ -1566,7 +1869,7 @@ const Store = (() => {
         if (!done) return false;
         lastAction = action;
         save(); notify();
-        checkWeekOver();
+        checkWeekOver(); checkRest();
         return true;
     }
 
@@ -1779,7 +2082,9 @@ const Store = (() => {
         const r = d().weekValidations.find(x => x.id === id);
         if (!r) return "notFound";
         if (!current || r.userId === current) return "ownWeek";
-        if (!allowed("timesheet.week.lock") || !Permissions.canSeeUser(current, r.userId)) return "forbidden";
+        /* 4.9.1: the team lead takes over a technician's unlock request left unanswered too long (reopening only) */
+        const takeOver = decision === "return" && r.status === "locked" && !!r.unlockRequest && unlockOverdue(r) && allowed("timesheet.week.review");
+        if (!(allowed("timesheet.week.lock") || takeOver) || !Permissions.canSeeUser(current, r.userId)) return "forbidden";
         const c = String(comment || "").trim();
         const params = { name: (user(current) || {}).name, week: String(r.week) };
         if (decision === "lock") {
@@ -1802,7 +2107,8 @@ const Store = (() => {
     function requestUnlock(id, comment) {
         const r = d().weekValidations.find(x => x.id === id);
         if (!r) return "notFound";
-        if (!current || !allowed("timesheet.week.review") || allowed("timesheet.week.lock") || !Permissions.canSeeUser(current, r.userId)) return "forbidden";
+        const own = !!current && r.userId === current && allowed("timeclock.self");   /* 4.9.1: the technician asks for his own week */
+        if (!own && (!current || !allowed("timesheet.week.review") || allowed("timesheet.week.lock") || !Permissions.canSeeUser(current, r.userId))) return "forbidden";
         if (r.status !== "locked" || r.unlockRequest) return "notWaiting";
         const c = String(comment || "").trim();
         if (!c) return "commentRequired";
@@ -1813,18 +2119,47 @@ const Store = (() => {
         return true;
     }
 
+    /* 4.9.1: an unlock request left unanswered for "unlockEscalationDays" → the team lead is told (once) and may take over */
+    function unlockOverdue(r) {
+        const days = Number(d().org.unlockEscalationDays) || 0;
+        return !!r.unlockRequest && r.status === "locked" && days > 0 && Date.now() - new Date(r.unlockRequest.at).getTime() >= days * 86400000;
+    }
+    function checkUnlockOverdue() {
+        let changed = false;
+        d().weekValidations.filter(r => unlockOverdue(r) && !r.unlockRequest.escalatedAt).forEach(r => {
+            r.unlockRequest.escalatedAt = new Date().toISOString();
+            notifyUsers(weekLeadsOf(r.userId), "week.unlockOverdue", { owner: (user(r.userId) || {}).name, week: String(r.week), days: String(d().org.unlockEscalationDays) }, "validation", true);
+            changed = true;
+        });
+        if (changed) { save(); notify(); }
+        return changed;
+    }
+
     /* ---------------- Rights checks in the business logic (2.8) ----------------
        With a signed-in account, every sensitive write is checked here (not only
        hidden buttons). Without a session (sign-in, migration) the system acts. */
     function allowed(permission) {
-        return !current || (typeof Permissions !== "undefined" && Permissions.has(current, permission));
+        return !current || trusted > 0 || (typeof Permissions !== "undefined" && Permissions.has(current, permission));
     }
+    /* 4.9.1: an operation the person is entitled to (checked by the caller) that needs a right he does not hold, e.g. the team lead
+       accepting hours proposed by a technician: the entries are written as a manual correction, the author stays the real one */
+    function asTrusted(fn) { trusted += 1; try { return fn(); } finally { trusted -= 1; } }
 
     /* ---------------- Internal notifications (2.8) ---------------- */
-    function notifyUsers(userIds, type, params, link) {
+    function notifyUsers(userIds, type, params, link, includeSelf) {
         const at = new Date().toISOString();
-        userIds.filter((id, i) => id && userIds.indexOf(id) === i && id !== current).forEach(userId =>
+        userIds.filter((id, i) => id && userIds.indexOf(id) === i && (includeSelf || id !== current)).forEach(userId =>
             data.notifications.push({ id: Utils.uid("nt"), userId, at, type, params: params || {}, link: link || "", read: false }));
+    }
+
+    /* 4.9: "remaining 20xx" counter — told once per year and per amount to the person and to the managers who decide on his leave */
+    function noticeCarryOver(userId, year, hours) {
+        const key = year + ":" + Math.round(hours * 60);
+        if (d().notifications.some(n => n.type === "carry.remaining" && n.params.userId === userId && n.params.key === key)) return false;
+        const u = user(userId);
+        notifyUsers([userId].concat(decidersOf(userId)), "carry.remaining", { userId, key, year, hours: Utils.hours(hours), name: u ? u.name : "" }, "#leave", true);
+        save(); notify();
+        return true;
     }
 
     function usersWith(permission) {
@@ -2114,18 +2449,18 @@ const Store = (() => {
     return {
         load, onChange, batch, readFailed: () => readFailed, users, user, addUser, updateUser, setCurrentUser, currentUserId, withUser, ROLES,
         grants, grant, revokeGrant, accessRequests, requestAccess, decideAccess, answerAccess,
-        notifications, markNotificationsRead,
+        notifications, markNotificationsRead, noticeCarryOver,
         sections, addSection, renameSection, removeSection, verify: () => verify(), migrationReport: () => migrationReport,
         log, persist: () => save(), recordExport, recordImport, setLastImport, lastImport: () => copy(u().lastImport || null), auditTrail, auditQuery, exportAll, inspectFull, importAll, previewRestore, testRestore: previewRestore, storageUsage, localBackups, removeLocalBackup,
         profile, updateProfile, settings, updateSettings, DEFAULT_SETTINGS, org, updateOrg, DEFAULT_ORG,
         clients, client, addClient, updateClient, deleteClient,
-        entries, entry, runningEntry, addEntry, updateEntry, deleteEntry, declareHomeDay,
-        startClock, stopClock, checkWeekOver, undoClock, undoLeft, nightPending, confirmNight, nightCheck, toggleFavoriteClient, absenceToday: () => copy(absenceToday()),
+        entries, entry, runningEntry, addEntry, updateEntry, deleteEntry, removeImportedEntries, removeLiveEntries, removeImportedRequests, declareHomeDay,
+        startClock, stopClock, checkWeekOver, checkRest, undoClock, undoLeft, nightPending, confirmNight, nightCheck, toggleFavoriteClient, absenceToday: () => copy(absenceToday()),
         WEEK_STATUSES, weekValidation, weekValidations, weekToSend, previousWeek, sendWeek, reviewWeek, lockWeek, weekLeadsOf,
         dayBlock, correctDay, requestCorrection, correctionRequests, closeCorrection,
         REQUEST_STATUSES, isOpenRequest, leadsOf, updateDraft, submitRequest, reviewRequest, cancelRequest,
-        canDecideLeave, noticeOf, requestCancellation, decideCancellation, requestCarryOver, carryOver, leaveMovements,
-        isAway, setAway, requestUnlock, requestDeletion, askPasswordUnlock, clearPasswordUnlock, resetPassword, passwordResetters, requests, addRequest, addApprovedRequest, allRequests, decideRequest, deleteRequest, absencesOn,
+        canDecideLeave, noticeOf, requestCancellation, decideCancellation, requestCarryOver, carryOver, leaveMovements, paidTotals, payments, addPayment, removePayment, hourlyRates, rateOn, setRates, setHourlyRate, documents, addDocument, documentData, removeDocument, DOC_MAX,
+        isAway, setAway, requestUnlock, checkUnlockOverdue, unlockOverdue, proposeHours, decideProposal, canDecideProposal, requestDeletion, askPasswordUnlock, clearPasswordUnlock, resetPassword, passwordResetters, requests, addRequest, addApprovedRequest, allRequests, decideRequest, deleteRequest, absencesOn,
         exportJson, importJson, lastPersonalRestore, REQUEST_TYPES, LEGACY_SETTINGS_KEYS,
         lastFullBackup
     };

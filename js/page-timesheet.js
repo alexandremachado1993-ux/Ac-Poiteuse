@@ -32,12 +32,14 @@ function makeTimesheet(options) {
     const canCorrect = () => !readOnly && Permissions.can("timeclock.correction.approve");
     /* imports write into the data of the account SHOWN (inContext): a manager
        imports a technician's register from that technician's file */
-    const canImport = () => Permissions.can("timeclock.correction.approve");
+    const canImport = () => Permissions.can("timeclock.import");
     const canReport = () => !canCorrect() &&
         Permissions.can(ownerId() === Store.currentUserId() ? "timeclock.report_issue" : "timeclock.correction.request");
     let root = null;
     let message = { cls: "", text: "" };
     let pendingSheets = null;   /* register sheets found in an Excel file, waiting for "Validate the import" */
+    let result = null;          /* 4.8: results of the last whole-workbook import (RegisterPanel.resultHtml) */
+    let multi = null;           /* 4.8: whole workbook, each sheet to the person named in its tab: { items: [{ sheet, userId, name, analysis }], skipped: [names] } */
     let preview = null;         /* 4.5.1: { index, analysis } — pre-validation of the chosen sheet, nothing written yet */
     const state = { mode: "week", year: 0, week: 0, monthYear: 0, month: 0, openDay: null, ready: false };
 
@@ -70,7 +72,7 @@ function makeTimesheet(options) {
     function dayStatus(iso) {
         const tags = [];
         if (Holidays.isHoliday(Utils.utcDate(iso))) tags.push('<span class="tag holiday">' + E(t("tag.holiday")) + "</span>");
-        const TAGS = { paid_leave: "tag.paidLeave", time_off: "tag.timeOff", other: "tag.other" };
+        const TAGS = { paid_leave: "tag.paidLeave", time_off: "tag.timeOff", family_event: "tag.family", other: "tag.other" };
         Store.absencesOn(iso).forEach(a => tags.push('<span class="tag leave">' + E(t(TAGS[a.type] || "tag.other")) + "</span>"));
         return tags.join(" ");
     }
@@ -124,8 +126,8 @@ function makeTimesheet(options) {
             (cr.holiday > 0 ? line(t("sheet.l.holiday", { day: Utils.hours(o.dayHours) }), "+" + Utils.hours(cr.holiday), "indent") : "") +
             row("<strong>" + E(t("sheet.done")) + "</strong>", "<strong>" + Utils.hours(s.done) + "</strong>") +
             ((s.overtime.h25 || s.overtime.h50)
-                ? line(t("sheet.ot25", { from: Math.round(o.overtime25From) + 1, to: Math.round(o.overtime50From) }), Utils.hours(s.overtime.h25)) +
-                  line(t("sheet.ot50", { from: Math.round(o.overtime50From) + 1 }), Utils.hours(s.overtime.h50))
+                ? line(t("sheet.ot25", { from: Math.round(o.overtime25From) + 1, to: Math.round(o.overtime50From) }), Hours.otText(s.overtime.h25, s.overtime.v25)) +
+                  line(t("sheet.ot50", { from: Math.round(o.overtime50From) + 1 }), Hours.otText(s.overtime.h50, s.overtime.v50))
                 : "") +
             /* 3.0: value of the week like the managers' register "OK" */
             (o.hoursMethod !== "countdown" ? row("<strong>" + E(t(s.register.paid ? "week.valuedPaid" : "week.valuedBank")) + "</strong>",
@@ -226,10 +228,13 @@ function makeTimesheet(options) {
         const mine = uid === Store.currentUserId();
         const canSend = mine && s.complete && (!r || r.status === "returned") && Permissions.can("timeclock.self");
         const canDecide = !mine && r && (Permissions.can("timesheet.week.review") || Permissions.can("timesheet.week.lock"));
+        const canAskUnlock = mine && !!r && r.status === "locked" && !r.unlockRequest && Permissions.can("timeclock.self");   /* 4.9.1 */
         return '<div class="card"><div class="title-row"><h2>' + E(t("week.flowTitle", { week: state.week })) + "</h2>" + ValidationPage.badgeOf(r) +
             '<div class="actions">' + (canSend ? '<button type="button" class="button primary" data-send-week>' + UI.icon("send") + E(t("week.review")) + "</button>" : "") +
+            (canAskUnlock ? '<button type="button" class="button" data-unlock-week="' + E(r.id) + '">' + UI.icon("undo") + E(t("week.askUnlock")) + "</button>" : "") +
             (canDecide ? '<button type="button" class="button" data-open-week="' + E(r.id) + '">' + E(t("week.open")) + "</button>" : "") + "</div></div>" +
             ValidationPage.flowHtml(r, uid) +
+            (mine && r && r.status === "locked" && r.unlockRequest ? '<p class="banner warn" style="margin:1rem 0 0">' + E(t("week.unlockPending", { date: Utils.dateDmy(r.unlockRequest.at.slice(0, 10)), comment: r.unlockRequest.comment })) + "</p>" : "") +
             (r && r.status === "returned" ? '<p class="banner warn" style="margin:1rem 0 0">' + E(t("week.returnedInfo", { name: (Store.user(r.returnedBy) || {}).name || "", comment: r.comment })) + "</p>" : "") +
             (!s.complete && mine ? '<p class="info" style="margin:.8rem 0 0">' + E(t("week.notCompleteInfo")) + "</p>" : "") + "</div>";
     }
@@ -242,9 +247,11 @@ function makeTimesheet(options) {
         const kind = { open: "warning", done: "success", rejected: "danger" };
         return '<div class="card"><h2>' + E(t("report.title")) + '</h2><ul class="feed">' + shown.map(r =>
             "<li>" + UI.badge(t("report.status." + r.status), kind[r.status]) + "<div><strong>" + Utils.dateDmy(r.date) + "</strong> — " + E(r.text) +
+            (r.proposal ? "<br><strong>" + E(t("report.proposal", { start: r.proposal.start, end: r.proposal.end })) + (r.proposal.lunch ? " · " + E(t("report.proposalLunch", { start: r.proposal.lunch.start, end: r.proposal.lunch.end })) : "") + "</strong>" : "") +
             '<br><small class="muted">' + E(t("report.by", { name: (Store.user(r.requestedBy) || {}).name || "—", at: Utils.dateTime(new Date(r.requestedAt).getTime()) })) +
             (r.comment ? " · " + E(t("report.answer", { text: r.comment })) : "") + "</small></div>" +
-            (r.status === "open" && canCorrect() ? '<button type="button" class="button mini danger" data-reject-cr="' + E(r.id) + '">' + E(t("admin.reject")) + "</button>" : "") +
+            (r.status === "open" && Store.canDecideProposal(r) ? '<button type="button" class="button mini ok" data-accept-cr="' + E(r.id) + '">' + E(t("report.accept")) + "</button>" : "") +
+            (r.status === "open" && (r.proposal ? Store.canDecideProposal(r) : canCorrect()) ? '<button type="button" class="button mini danger" data-reject-cr="' + E(r.id) + '">' + E(t("admin.reject")) + "</button>" : "") +
             "</li>").join("") + "</ul></div>";
     }
 
@@ -252,15 +259,24 @@ function makeTimesheet(options) {
         UI.openSheet("<h2>" + E(t("report.title")) + "</h2>" +
             '<p class="info">' + E(t("report.info")) + "</p>" +
             "<label>" + E(t("editor.date")) + '<input type="date" id="rpDate" value="' + E(iso) + '"></label>' +
+            '<label class="check"><input type="checkbox" id="rpFix"> ' + E(t("report.fixHours")) + "</label>" +
+            '<div id="rpHours" hidden><p class="info">' + E(t("report.fixInfo")) + '</p><div class="grid-2"><label>' + E(t("report.propStart")) + '<input type="time" id="rpStart"></label>' +
+            "<label>" + E(t("report.propEnd")) + '<input type="time" id="rpEnd"></label>' +
+            "<label>" + E(t("report.propLunchStart")) + '<input type="time" id="rpLunchStart"></label><label>' + E(t("report.propLunchEnd")) + '<input type="time" id="rpLunchEnd"></label></div></div>' +
             "<label>" + E(t("report.text")) + '<textarea id="rpText" rows="3" maxlength="400" style="width:100%"></textarea></label>' +
             '<p class="error" id="rpErr"></p><div class="actions"><span class="spacer"></span>' +
             '<button type="button" class="button" data-close>' + E(t("common.cancel")) + "</button>" +
             '<button type="button" class="button primary" id="rpSend">' + UI.icon("bell") + E(t("report.send")) + "</button></div>", dlg => {
+            const fix = dlg.querySelector("#rpFix");
+            fix.addEventListener("change", () => { dlg.querySelector("#rpHours").hidden = !fix.checked; });
             dlg.querySelector("#rpSend").addEventListener("click", () => {
-                const res = Store.requestCorrection({ userId: ownerId(), date: dlg.querySelector("#rpDate").value, text: dlg.querySelector("#rpText").value });
+                const v = k => dlg.querySelector("#" + k).value;
+                const res = fix.checked
+                    ? Store.proposeHours({ userId: ownerId(), date: v("rpDate"), text: v("rpText"), start: v("rpStart"), end: v("rpEnd"), lunchStart: v("rpLunchStart"), lunchEnd: v("rpLunchEnd") })
+                    : Store.requestCorrection({ userId: ownerId(), date: v("rpDate"), text: v("rpText") });
                 if (typeof res === "string") { dlg.querySelector("#rpErr").textContent = t("report.err." + res); return; }
                 UI.closeSheet();
-                message = { cls: "success", text: t("report.sent") };
+                message = { cls: "success", text: t(fix.checked ? "report.proposalSent" : "report.sent") };
                 render();
             });
         });
@@ -270,27 +286,27 @@ function makeTimesheet(options) {
         const now = Date.now();
         const entries = Store.entries();
         const settings = Store.settings();
-        let total = 0, recover = 0, h25 = 0, h50 = 0, night = 0, sunday = 0;
+        let total = 0, recover = 0, h25 = 0, h50 = 0, v25 = 0, v50 = 0, night = 0, sunday = 0;
         const rows = Hours.weeksOfMonth(state.monthYear, state.month).map(w => {
             const sheet = Segments.weekSheet(w.year, w.week, entries, settings, now);
             const s = Hours.weekSummary(sheet);
-            total += s.done; night += s.counters.night; sunday += s.counters.sunday; h25 += s.overtime.h25; h50 += s.overtime.h50;
+            total += s.done; night += s.counters.night; sunday += s.counters.sunday; h25 += s.overtime.h25; h50 += s.overtime.h50; v25 += s.overtime.v25; v50 += s.overtime.v50;
             if (!s.empty) recover += s.toRecover;
             return '<tr data-week="' + w.year + "-" + w.week + '" class="clickable"><td>' + E(t("sum.weekShort")) + w.week +
                 " <small>" + Utils.dateDmy(sheet.days.monday.iso).slice(0, 5) + "→" + Utils.dateDmy(sheet.days.sunday.iso).slice(0, 5) + "</small></td>" +
                 '<td class="num">' + Utils.hours(s.done) + '</td><td class="num">' + Utils.hours(s.goal) + "</td>" +
                 '<td class="num ' + (s.toRecover < 0 && !s.empty ? "negative" : "") + '">' + (s.empty ? "—" : Utils.hours(s.toRecover)) + "</td>" +
-                '<td class="num">' + Utils.hours(s.overtime.h25) + '</td><td class="num">' + Utils.hours(s.overtime.h50) + "</td>" +
+                '<td class="num">' + Hours.otHtml(s.overtime.h25, s.overtime.v25) + '</td><td class="num">' + Hours.otHtml(s.overtime.h50, s.overtime.v50) + "</td>" +
                 '<td class="num">' + Utils.hours(s.counters.night) + '</td><td class="num">' + Utils.hours(s.counters.sunday) + "</td></tr>";
         }).join("");
         const taken = Hours.timeOffTaken({ year: state.monthYear, month: state.month });
         return '<div class="card printable"><h2>' + E(Utils.monthName(state.month) + " " + state.monthYear) + "</h2>" +
             '<div class="scroll"><table class="table"><thead><tr><th>' + E(t("sum.week")) + "</th><th>" + E(t("sheet.done")) + "</th><th>" +
-            E(t("sheet.goal")) + "</th><th>" + E(t("sheet.result")) + "</th><th>25 %</th><th>50 %</th><th>" + E(t("sheet.col.night")) +
+            E(t("sheet.goal")) + "</th><th>" + E(t("sheet.result")) + '</th><th title="' + E(t("ot.legend")) + '">25 %</th><th title="' + E(t("ot.legend")) + '">50 %</th><th>' + E(t("sheet.col.night")) +
             "</th><th>" + E(t("sheet.c.sundayShort")) + "</th></tr></thead>" +
             "<tbody>" + rows + "</tbody><tfoot><tr><td>" + E(t("sheet.monthTotal")) + '</td><td class="num">' + Utils.hours(total) +
             '</td><td class="num">' + E(t("sheet.monthRef", { n: Hours.MONTHLY_REFERENCE })) + '</td><td class="num">' + Utils.hours(recover) +
-            '</td><td class="num">' + Utils.hours(h25) + '</td><td class="num">' + Utils.hours(h50) +
+            '</td><td class="num">' + Hours.otHtml(h25, v25) + '</td><td class="num">' + Hours.otHtml(h50, v50) +
             '</td><td class="num">' + Utils.hours(night) + '</td><td class="num">' + Utils.hours(sunday) + "</td></tr></tfoot></table></div>" +
             '<p class="info">' + E(t("sheet.monthInfo", { taken: Utils.hours(taken) })) + "</p></div>";
     }
@@ -306,14 +322,14 @@ function makeTimesheet(options) {
     }
 
     /* Excel register (2026_Registres_Heures format) — technician only */
-    function importRegister(sheet) {
-        const r = inContext(() => RegisterImport.importSheet(sheet));
+    function importRegister(sheet, opts) {
+        const r = inContext(() => RegisterImport.importSheet(sheet, opts));
         Store.recordImport("register", r.days || 0, (Store.user(ownerId()) || {}).name);
         /* 4.5.1: the sentence describing the import stays on the sheet (until the next import) */
         if (r.days || r.timeOff) {
             inContext(() => Store.setLastImport({ sheet: sheet.name, days: r.days, from: r.from, to: r.to, minutes: r.minutes,
                 timeOff: r.timeOff, toCheck: r.toCheck, duplicates: r.duplicates }));
-            message = { cls: "", text: "" };
+            message = { cls: "success", text: t("reg.ok.title") + " " + RegisterImport.message(r) };
         } else message = { cls: "error", text: RegisterImport.message(r) };
         render();
     }
@@ -332,7 +348,7 @@ function makeTimesheet(options) {
             { days: 0, work: 0, travel: 0, timeOff: 0, toCheck: 0 });
         const row = (label, m, cls) => "<tr" + (cls ? ' class="' + cls + '"' : "") + "><td>" + E(label) + '</td><td class="n">' + m.days + '</td><td class="n">' + H(m.work) +
             '</td><td class="n">' + H(m.travel) + '</td><td class="n">' + H(m.work + m.travel) + '</td><td class="n">' + m.timeOff + '</td><td class="n">' + m.toCheck + "</td></tr>";
-        const nothing = !a.days && !a.timeOff;
+        const nothing = !a.days && !a.timeOff && !a.stale && !a.replaced;
         return '<div class="reg-preview">' +
             "<h3>" + E(t("reg.pv.title", { name: a.name })) + "</h3>" +
             '<p class="info">' + E(a.from ? t("reg.pv.period", { from: D(a.from), to: D(a.to) }) : t("reg.pv.empty")) + " " + E(t("reg.pv.nothingSaved")) + "</p>" +
@@ -344,9 +360,12 @@ function makeTimesheet(options) {
                 months.map(k => row(Utils.monthName(+k.slice(5) - 1) + " " + k.slice(0, 4), a.months[k])).join("") +
                 row(t("common.total"), sum, "total") + "</tbody></table></div>") +
             (a.toCheck.length ? '<p class="reg-warn">' + E(t("reg.pv.toCheck", { n: a.toCheck.length })) + "<br>" +
-                ["span", "noStart"].map(r => { const days = a.toCheck.filter(x => x.reasons.indexOf(r) >= 0).map(x => D(x.iso).slice(0, 5));
+                ["span", "noStart", "total"].map(r => { const days = a.toCheck.filter(x => x.reasons.indexOf(r) >= 0).map(x => D(x.iso).slice(0, 5));
                     return days.length ? "<b>" + E(t("reg.pv.reason." + r)) + "</b> : " + E(days.join(", ")) : ""; }).filter(Boolean).join("<br>") + "</p>" : "") +
-            (a.overlaps ? '<p class="reg-warn">' + E(t("reg.pv.overlaps", { n: a.overlaps })) + "</p>" : "") +
+            (a.live && (a.live.entries || a.live.changed.length) ? RegisterPanel.liveHtml(a.live) : "") +
+            (a.overlaps && !(a.live && a.live.entries) ? '<p class="reg-warn">' + E(t("reg.pv.overlaps", { n: a.overlaps })) + "</p>" : "") +
+            (a.recoveryFixed && a.recoveryFixed.length ? '<p class="reg-warn">' + E(t("reg.pv.recoveryFixed", { list: a.recoveryFixed.map(x => D(x.iso).slice(0, 5) + " : " + H(x.from * 60) + " → " + H(x.to * 60)).join(" · ") })) + "</p>" : "") +
+            (a.partialRecoveries && a.partialRecoveries.length ? '<p class="info">' + E(t("reg.pv.partialRecovery", { list: a.partialRecoveries.map(x => D(x.iso).slice(0, 5) + " : " + String(Math.round(x.hours * 1000) / 1000).replace(".", ",") + " h = " + H(x.hours * 60)).join(" · ") })) + "</p>" : "") +
             (a.future ? '<p class="info">' + E(t("reg.pv.future", { n: a.future })) + "</p>" : "") +
             '<div class="actions"><button type="button" class="button primary" data-act="sheetImport"' + (nothing ? " disabled" : "") + ">" + UI.icon("check") + E(t("reg.pv.confirm")) + "</button>" +
             '<button type="button" class="button secondary" data-act="sheetCancel">' + E(t("common.cancel")) + "</button></div></div>";
@@ -379,9 +398,20 @@ function makeTimesheet(options) {
     }
 
     function importExcel(f) {
-        f.arrayBuffer().then(XlsxReader.read).then(sheets => {
+        f.arrayBuffer().then(buf => Promise.all([XlsxReader.read(buf), RegisterPanel.loadMirror(buf, f.name)])).then(([sheets]) => {
             const found = RegisterImport.registerSheets(sheets);
             if (!found.length) { message = { cls: "error", text: t("reg.noRegister") }; render(); return; }
+            /* 4.8: tabs named after the people → each goes to its own account (never to the manager who imports) */
+            const { items, skipped } = RegisterPanel.plan(found);
+            /* the whole workbook, unless one person's own page is open and every tab is his (then: choose a tab, as before) */
+            const people = new Set(items.map(x => x.userId)), open = options.userId ? options.userId() : "";
+            if (items.length && (!open || people.size > 1 || !people.has(open))) {
+                const problem = RegisterPanel.mirrorProblem();
+                if (problem) { RegisterPanel.clearMirror(); message = { cls: "error", text: problem }; render(); return; }
+                multi = { items, skipped }; pendingSheets = null; preview = null;
+                message = { cls: "", text: "" };
+                render(); return;
+            }
             pendingSheets = found;   /* 4.5.1: one sheet or several, always a pre-validation */
             analyseSheet(found.length === 1 ? 0 : defaultSheet(found));
             message = { cls: "", text: "" };
@@ -413,14 +443,24 @@ function makeTimesheet(options) {
             "</div></div>";
     }
 
+    /* 4.9: what is left to recover and what is to be paid, in total — same figures as the Leave page (Hours.recoveryBalance) */
+    function totalsHtml() {
+        const r = Hours.recoveryBalance();
+        return '<section class="hours-totals"><div class="between"><h3>' + E(t("sheet.totals.title")) + '</h3><a href="#leave" class="button mini secondary">' + E(t("sheet.totals.detail")) + "</a></div>" +
+            LeavePage.boardHtml(null, r, { stripOnly: true, noLeave: true }) + '<p class="info">' + E(t("sheet.totals.info", { date: Utils.dateDmy(r.upTo) })) + "</p>" + LeavePage.yearsHtml() + "</section>";
+    }
+
     function render() {
         if (!root) return;
         inContext(() => {
             root.innerHTML = toolbarHtml() +
                 (message.text ? '<p class="' + message.cls + '">' + E(message.text) + "</p>" : "") +
-                (pendingSheets ? '<div class="card">' + (pendingSheets.length > 1 ? "<p>" + E(t("reg.chooseSheet")) + '</p><div class="actions"><select data-act="sheet" class="save-as">' +
+                (RegisterPanel.mirrorReportHtml() ? '<div class="card">' + RegisterPanel.mirrorReportHtml() + "</div>" : "") +
+                (result ? '<div class="card">' + RegisterPanel.resultHtml(result) + "</div>" : "") +
+                (multi ? '<div class="card">' + RegisterPanel.tableHtml(multi) + "</div>" : pendingSheets ? '<div class="card">' + (pendingSheets.length > 1 ? "<p>" + E(t("reg.chooseSheet")) + '</p><div class="actions"><select data-act="sheet" class="save-as">' +
                     pendingSheets.map((s, i) => '<option value="' + i + '"' + (i === preview.index ? " selected" : "") + ">" + E(s.name) + "</option>").join("") +
                     "</select></div>" : "") + previewHtml() + "</div>" : lastImportHtml()) +
+                totalsHtml() +
                 (state.mode === "week" ? renderWeek() : renderMonth());
         });
         wire();
@@ -449,7 +489,7 @@ function makeTimesheet(options) {
             file.addEventListener("change", () => {
                 const f = file.files[0];
                 if (!f) return;
-                pendingSheets = null; preview = null;
+                pendingSheets = null; preview = null; multi = null; result = null;
                 if (/\.xlsx$/i.test(f.name)) { importExcel(f); return; }
                 Utils.readText(f).then(text => {
                     const r = inContext(() => HoursCsv.importCsv(text));
@@ -463,11 +503,15 @@ function makeTimesheet(options) {
             const sheetButton = q('[data-act="sheetImport"]');
             if (sheetButton) sheetButton.addEventListener("click", () => {
                 const sheet = pendingSheets[preview.index];
+                const live = q("[data-live]");
                 pendingSheets = null; preview = null;
-                importRegister(sheet);
+                importRegister(sheet, { replaceLive: !!(live && live.checked) });
             });
-            const sheetCancel = q('[data-act="sheetCancel"]');
-            if (sheetCancel) sheetCancel.addEventListener("click", () => { pendingSheets = null; preview = null; render(); });
+            const multiButton = q('[data-regpanel="confirm"]');
+            if (multiButton) multiButton.addEventListener("click", () => { const m = multi, live = q("[data-live]"); multi = null; message = { cls: "", text: "" }; RegisterPanel.confirm(m, { replaceLive: !!(live && live.checked) }).then(r => { result = r; render(); }); });
+            const sheetCancel = q('[data-act="sheetCancel"],[data-regpanel="cancel"]');
+            if (sheetCancel) sheetCancel.addEventListener("click", () => { pendingSheets = null; preview = null; multi = null; RegisterPanel.clearMirror(); render(); });
+            RegisterPanel.wireMirror(root, render);
         }
         if (canCorrect()) root.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", ev => {
             ev.stopPropagation();
@@ -477,11 +521,25 @@ function makeTimesheet(options) {
         const sendWeek = q("[data-send-week]");
         if (sendWeek) sendWeek.addEventListener("click", () => ValidationPage.openSend(state.year, state.week));
         root.querySelectorAll("[data-open-week]").forEach(b => b.addEventListener("click", () => ValidationPage.openDetail(b.dataset.openWeek)));
+        root.querySelectorAll("[data-accept-cr]").forEach(b => b.addEventListener("click", ev => {
+            ev.stopPropagation();
+            const res = Store.decideProposal(b.dataset.acceptCr, "accept", "");
+            if (res !== true) alert(t("report.err." + res));
+        }));
+        root.querySelectorAll("[data-unlock-week]").forEach(b => b.addEventListener("click", ev => {
+            ev.stopPropagation();
+            const comment = prompt(t("week.unlockPrompt"));
+            if (comment !== null) {
+                const res = Store.requestUnlock(b.dataset.unlockWeek, comment);
+                if (res !== true) alert(t("report.err." + (res === "commentRequired" ? "textRequired" : res)));
+            }
+        }));
         root.querySelectorAll("[data-reject-cr]").forEach(b => b.addEventListener("click", ev => {
             ev.stopPropagation();
             const comment = prompt(t("report.rejectPrompt"));
             if (comment !== null) {
-                const res = Store.closeCorrection(b.dataset.rejectCr, "rejected", comment);
+                const proposal = (Store.correctionRequests(ownerId()).find(x => x.id === b.dataset.rejectCr) || {}).proposal;
+                const res = proposal ? Store.decideProposal(b.dataset.rejectCr, "reject", comment) : Store.closeCorrection(b.dataset.rejectCr, "rejected", comment);
                 if (res !== true) alert(t("report.err." + res));
             }
         }));

@@ -1,22 +1,17 @@
 {
+    "id": "./index.html",
     "name": "My Time Keeper",
-    "short_name": "Time Keeper",
+    "short_name": "My Time Keeper",
     "start_url": "./index.html",
     "scope": "./",
     "display": "standalone",
     "background_color": "#111D2D",
     "theme_color": "#111D2D",
     "icons": [
-        {
-            "src": "images/icon-192.png",
-            "sizes": "192x192",
-            "type": "image/png"
-        },
-        {
-            "src": "images/icon-512.png",
-            "sizes": "512x512",
-            "type": "image/png"
-        }
+        { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+        { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
     ],
     "shortcuts": [
         {

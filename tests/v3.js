@@ -92,6 +92,7 @@ const week=(y,w)=>H.weekSummary(G.weekSheet(y,w,S.entries(),S.settings()));
 // week 41 (05→11/10): Mon-Fri 9 h + Sunday 3 h with 2 h of night = 48 h
 ["2026-10-05","2026-10-06","2026-10-07","2026-10-08","2026-10-09"].forEach(d=>{S.addEntry({category:"work",start:t(d,"07:00"),end:t(d,"12:00")});S.addEntry({category:"lunch",start:t(d,"12:00"),end:t(d,"13:00")});S.addEntry({category:"work",start:t(d,"13:00"),end:t(d,"17:00")});});
 S.addEntry({category:"work",start:t("2026-10-11","20:00"),end:t("2026-10-11","23:00")});
+as(yann,()=>S.updateOrg({overtime50InRecovery:false}));
 {const s=week(2026,41).register;near(s.cumul,48.5,"cumul = 48 h + night 2 h × 25 %");near(s.extra,9.5,"9.5 h above 39 h");near(s.valued,9.5*1.25,"valued × 1.25 (1 h 15 per hour)");eq(s.paid,false,"October: banked");near(s.sundayPremium,3,"Sunday 3 h × 100 %, separate counter");}
 as(yann,()=>S.updateOrg({overtime50InRecovery:true}));near(week(2026,41).register.valued,4*1.25+5.5*1.5,"option 11.2: above the 43rd hour × 1.5");
 as(yann,()=>S.updateOrg({overtime50InRecovery:false,premiumsBeforeOvertime:false}));
@@ -113,7 +114,7 @@ near(rb.bank,9.5*1.25,"bank = valued weeks outside the summer");near(rb.toPay,0,
 as(yann,()=>S.updateOrg({hoursMethod:"countdown"}));eq(H.recoveryBalance().method,"countdown","option: 2.9.1 countdown method");as(yann,()=>S.updateOrg({hoursMethod:"register"}));
 // migration: old default 39 ÷ 7 → 7.8, a value chosen by a manager kept
 {const old={version:5,org:{dayHours:39/7,weekendHolidays:true,rulesVersion:28},users:[{id:"u1",name:"Alexandre Machado",role:"technician"}],perUser:{u1:{}}};
- const {M:M2}=load({acp_data_v5:JSON.stringify(old)});const o=M2.Store.org();eq([o.dayHours,o.weekendHolidays,o.leaveAcquisitionStart,o.rulesVersion,o.hoursMethod],[7.8,false,"05-01",31,"register"],"migration to the register defaults");
+ const {M:M2}=load({acp_data_v5:JSON.stringify(old)});const o=M2.Store.org();eq([o.dayHours,o.weekendHolidays,o.leaveAcquisitionStart,o.rulesVersion,o.hoursMethod],[7.8,false,"05-01",33,"register"],"migration to the register defaults");
  eq([Math.round(o.leaveDaysPerMonth*12),o.leaveDayMode,o.homeDayPreset],[25,"monFri",false],"3.1 migration: 2.5 → 25 ÷ 12, days Mon → Fri, Domicile clocked normally");
  const {M:M3}=load({acp_data_v5:JSON.stringify(Object.assign({},old,{org:{dayHours:8,rulesVersion:28}}))});eq(M3.Store.org().dayHours,8,"a value set by a manager is kept");}
 

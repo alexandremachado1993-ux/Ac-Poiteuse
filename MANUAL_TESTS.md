@@ -222,3 +222,21 @@ interface (language selector on the sign-in screen).
 2. My hours / Reports, that month: the row shows "Excel import" (or "Partly Excel import" if some weeks were clocked in the app).
 3. Export with the weeks detail (PDF and Excel): imported weeks carry "Excel import" and no "Not sent yet"; the others keep their validation state.
 4. The explanatory sentence appears under the table only when something was imported.
+
+## Q. 4.7.7 — Sign-in animation and keypad
+1. Computer: click a profile → the others fade, the avatar flies, the card narrows to ~420 px, fields appear one by one. "Switch account" → the list comes back wide.
+2. Phone (real): tap the password field → only the digit pad (no system keyboard). Tap "Full keyboard" → the letters keyboard opens; "Number pad" → back.
+3. Phone: PIN step → same pad, no system keyboard.
+4. System setting "reduce animations" on → the step simply appears.
+5. Change the language on the password step → the step is redrawn without animation, card stays narrow.
+
+## R. 4.7.8 — Phone review (dark mode)
+1. Sign-in on the phone in dark mode: the digit keys are visible (light round keys); title "Bonjour <first name>" on one line.
+2. The language selector shows only "FR" / "EN" / "ES" / "DE" (header and sign-in); the list shows the full names.
+3. Home: "Customise" and "Request leave" start at the left, no "Clock" button in the page header.
+4. Tap the two dots of the header: a message "Local mode · Online" appears for 4 seconds.
+5. Settings → Help → Reference document: the two buttons start at the left.
+6. Settings → My account → Current password: the phone no longer shows "No user name" above the keyboard.
+7. Remove the old shortcut from the home screen, open the app in the browser, install it again: icon = clock, name "My Time Keeper".
+8. Version shown in Settings: 4.7.8.
+

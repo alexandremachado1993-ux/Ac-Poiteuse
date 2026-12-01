@@ -49,7 +49,7 @@ const ProfilePage = (() => {
             '<p class="info">' + E(t("profile.accountInfo")) + "</p></div>" +
 
             '<div class="card"><h2>' + E(t("profile.changePassword")) + "</h2>" +
-            passwordField("pfCurrent", "profile.currentPassword", "current-password") +
+            UI.usernameField(Store.profile().name) + passwordField("pfCurrent", "profile.currentPassword", "current-password") +
             '<div class="grid-2">' + passwordField("pfNew", "login.password", "new-password") +
             passwordField("pfConfirm", "login.confirm", "new-password") + "</div>" +
             '<p class="info">' + E(t("login.rule", { n: Auth.MIN_LENGTH })) + "</p>" +
@@ -116,7 +116,7 @@ const ProfilePage = (() => {
             QuickUnlock.PIN_LENGTH + '" autocomplete="off"></label>';
         const status = on => UI.badge(t(on ? "quick.on" : "quick.off"), on ? "success" : "neutral");
         card.innerHTML = "<h2>" + E(t("quick.title")) + '</h2><p class="info">' + E(t("quick.info", { n: QuickUnlock.MAX_FAILS })) + "</p>" +
-            passwordField("pfQuickPassword", "profile.currentPassword", "current-password") +
+            UI.usernameField(Store.profile().name) + passwordField("pfQuickPassword", "profile.currentPassword", "current-password") +
             "<h3>" + E(t("quick.pin")) + " " + status(st.pin) + "</h3>" +
             '<div class="grid-2">' + pinField("pfPin", "quick.newPin") + pinField("pfPinConfirm", "quick.confirmPin") + "</div>" +
             '<div class="actions"><button type="button" class="button primary" id="pfPinSave">' + E(t(st.pin ? "quick.pinChange" : "quick.pinSave")) + "</button>" +

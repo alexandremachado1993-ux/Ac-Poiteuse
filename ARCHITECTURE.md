@@ -1,4 +1,4 @@
-# ARCHITECTURE — My Time Keeper (4.7.6)
+# ARCHITECTURE — My Time Keeper (4.7.8)
 
 ## 1. Principle
 
@@ -113,7 +113,9 @@ passwords do not really protect the data stored on the device. Real security com
                 accountStatus, sectionIds, allSections, clockRequired, awayFrom, awayTo } ],
   clients:  [ { id, name, city, lines, createdAt } ],               — shared by every account
   perUser:  { [userId]: { settings, entries[], requests[], lastBackupAt } },
-  grants, accessRequests, correctionRequests, leaveMovements, audit, notifications, weekValidations }
+  grants, accessRequests, correctionRequests, leaveMovements, payments, rates, documents, audit, notifications, weekValidations }
+  (4.8: `payments` = hours paid; `rates[userId]` = dated gross hourly rate, director only; `documents` = metadata of the
+  contract documents, content under the storage key `acp-doc-<id>`, not in the backups)
 ```
 
 Session: `sessionStorage` `acp_session`. Language: `localStorage` `acp_language`.
@@ -439,6 +441,8 @@ them would change the behaviour, the appearance or the compatibility with existi
   `perUser.weekOverSent`) → `notifyUsers(watchersOf(...), "clock.weekOver.none|one|many", { name, limit, days })`.
   Called by `startClock`, `stopClock` and `Reminders.check`. Parameters, not text, are stored: `notificationText`
   translates when read (language of the reader).
+- **4.7.8 — phone review**: `UI.usernameField` (invisible account-name field), `I18n.optionsHtml(selected, compact)` (code only on a phone, redrawn on `matchMedia` change), tap on `#connectionState` shows the meaning of the dots (toast), `.dash-clock` hidden under 900 px, manifest `id` / maskable icons / `icon-180.png`.
+- **4.7.7 — Sign-in step**: `page-login.js` `frame(inner, narrow)`, `pwHead`, `enterAnimation(from)` (WAAPI, FLIP of the avatar, card height), `wireTouchKeyboard` (`inputmode="none"` when `(pointer: coarse)` + "Full keyboard" link); CSS `.keypad/.kp-key` round, `.login-card.narrow`, `.rise`.
 - **4.7.6 — Excel import tag**: `Hours.monthFigures` adds `imported` ("all" | "some" | "") from the weeks that have hours
   (`weekFigures().imported` = an entry with `imported: true` in the week). Used by `ReportsPage` (screen table) and
   `ReportDoc` (PDF html, workbook). `week.importedPart` and `rep.importNote` hold the texts.

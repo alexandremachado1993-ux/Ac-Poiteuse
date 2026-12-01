@@ -55,7 +55,8 @@ const App = (() => {
     const labelOf = p => t(p === "reports" && !Permissions.can("reports.team.view") ? "nav.myHours" : LABELS[p]);
     const shortOf = p => t(p === "reports" && !Permissions.can("reports.team.view") ? "nav.short.myHours" : SHORT[p]);
     /* 4.7: former addresses → their new place (notifications, bookmarks) */
-    const MOVED = { "leave/requests": ["validation", "leave"], clockings: ["team", "clockings"] };
+    const MOVED = { "leave/requests": ["validation", "leave"], clockings: ["team", "clockings"],
+        "settings/reference": ["settings", "library"], "settings/readReport": ["settings", "library"], "settings/familyLeave": ["settings", "library"] };   /* 4.7.16: Help became the Documents library */
     const allowedPages = () => ORDER.filter(allowed);
     function pagesOfUser() {
         const s = Store.settings();
@@ -163,7 +164,7 @@ const App = (() => {
         if (family === "timesheet") return first(["clock/sheet", "team"]);
         if (family === "clock") return first(["team", "dashboard"]);
         if (family === "access" || family === "permission") return first(["settings/access"]);
-        if (family === "rules") return first(["settings/reference"]);
+        if (family === "rules") return first(["settings/library"]);
         if (family === "account") return first(["team"]);
         return "";
     }
@@ -229,6 +230,7 @@ const App = (() => {
         if (!PAGES[name] || !allowed(name)) { name = pagesOfUser()[0]; sub = ""; }
         const changed = activePage !== name;
         activePage = name;
+        { const v = Store.settings().visited || {}; if (!v[name] && name !== "dashboard") Store.updateSettings({ visited: Object.assign({}, v, { [name]: true }) }); }   /* 4.9: ticks "To get started" */
         if (sub && PAGES[name].setTab) PAGES[name].setTab(sub);
         Object.keys(PAGES).forEach(k => { $("page-" + k).hidden = k !== name; });
         if (changed) UI.fadeIn($("page-" + name));
@@ -265,7 +267,7 @@ const App = (() => {
 
     function refreshShell() {
         I18n.apply();
-        const opts = I18n.optionsHtml(I18n.language());
+        const opts = I18n.optionsHtml(I18n.language(), true);
         $("languageSelect").innerHTML = opts;
         $("languageSelectMobile").innerHTML = opts;
         connectionState();
@@ -322,6 +324,8 @@ const App = (() => {
         show(page || (start && allowed(start) ? start : pagesOfUser()[0]), sub);
         if (Permissions.can("timeclock.self")) shortcut();
         startTimers();
+        Store.checkUnlockOverdue();   /* 4.9.1: unlock request unanswered for 5 days → the team lead is told */
+        Hours.notifyCarryOver();   /* 4.9: "remaining 20xx" counters, told once per amount */
         Welcome.maybeOpen();   /* 3.3: presentation at the first sign-in of the account */
     }
 
@@ -362,6 +366,8 @@ const App = (() => {
         }, true);
 
         window.addEventListener("hashchange", () => { if (signedIn) { const [page, sub] = parse(location.hash); show(page, sub); } });
+        /* 4.7.8: on a phone the header shows only two coloured dots - a tap on them says what they mean */
+        $("connectionState").addEventListener("click", () => UI.toast(Utils.escape([].map.call($("connectionState").querySelectorAll(".st-item"), x => x.textContent).join(" · ")), "", 4));
         window.addEventListener("online", connectionState);
         window.addEventListener("offline", connectionState);
         if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener("change", connectionState);

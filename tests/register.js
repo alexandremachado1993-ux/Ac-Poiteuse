@@ -24,6 +24,7 @@ w.eval('for (const n of ["Store","Hours","XlsxReader","RegisterImport","Segments
 const S=w.Store,H=w.Hours;
 const id=n=>S.users().find(u=>u.name.startsWith(n)).id;const alex=id("Alexandre"),yann=id("Yann");
 await w.Auth.setPassword(yann,"654321");eq(S.currentUserId(),yann,"quality manager signed in");
+S.updateOrg({overtime50InRecovery:false,leaveReducesGoal:false,paidOvertimeFromWeek:22,paidOvertimeToWeek:39});   /* 4.8: this test follows the OLD register file (defaults changed in 4.8) */
 const buf=fs.readFileSync(REG);const sheets=await w.XlsxReader.read(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength));
 const sh=sheets.find(s=>s.name==="2026 - Alexandre OK");eq(!!sh,true,"sheet \"2026 - Alexandre OK\" read");
 const c=w.RegisterImport.columns(sh.rows[0]);eq(c.recovery,15,"recovery column (P) found by its title");
@@ -42,16 +43,14 @@ sh.rows.slice(1).forEach(row=>{if(!row) return;const d=iso(row[2]);if(!d||row[1]
   const wk=H.isoWeek(w.Utils.utcDate(d));const s=S.withUser(alex,()=>H.weekSummary(w.Segments.weekSheet(wk.year,wk.week,S.entries(),S.settings())));
   const exp=typeof row[21]==="number"?row[21]:0;weeks++;
   if(Math.abs(s.register.valued-exp)>0.01) diffs.push("S"+wk.week+" app "+s.register.valued.toFixed(3)+" register "+exp.toFixed(3)+" (cumul "+s.register.cumul.toFixed(2)+", goal "+s.register.goal.toFixed(2)+")");});
-/* 2 known differences, both from the register itself (the app is right):
-   S20 — Wed 13/05 ends at 00:30 on Ascension day: the 30 min after midnight are holiday hours (+50 %), the register keeps them on the 13th;
-   S21 — Thu 21/05: typed durations 13 h but 08:00 → 21:30 = 13.5 h; the app follows the typed hours (day flagged "to check"), the register counts 30 min of night. */
-eq(diffs,["S20 app 13.422 register 13.109 (cumul 41.94, goal 31.20)","S21 app 12.031 register 12.188 (cumul 48.63, goal 39.00)"],"every week equal to the register ("+weeks+" weeks) but the 2 known differences");
+/* 4.9: with the register defaults (day attributed to its start, night formula of the register) the app equals the register on EVERY week (the 2 old known differences are gone) */
+eq(diffs,[],"every week equal to the register ("+weeks+" weeks), no difference");
 const rb=S.withUser(alex,()=>H.recoveryBalance());
 console.log("   APP: valued",rb.valued.toFixed(3),"paid",rb.toPay.toFixed(3),"bank",rb.bank.toFixed(3),"taken",rb.taken.toFixed(2),"balance",rb.balance.toFixed(3),"sunday",rb.counters.sunday.toFixed(2),"up to",rb.upTo);
 const urgent=(2.5+5+0.5)*1.5;   /* 08/06 2.5 h, 04/08 5 h and 14/09 0.5 h worked during time off: paid + 50 % (register comment: "to be recovered or paid") */
-near(rb.valued,219.34375+0.3125-0.15625,"total valued = register V2 (219.34 h) + the 2 known differences");
-near(rb.toPay-urgent,135.5,"weeks 22 → 39 to be PAID = register \"Simu Juin-Sept\" (135.5 h)");
-near(rb.bank,83.84375+0.3125-0.15625,"rest of the year banked = register \"Simu Jan-Mai Oct-Dec\" (83.84 h) + the 2 known differences");
+near(rb.valued,219.34375,"total valued = register V2 (219.34 h)");
+near(rb.toPay,135.5,"weeks 22 → 39 to be PAID = register \"Simu Juin-Sept\" (135.5 h)");
+near(rb.bank,83.84375,"rest of the year banked = register \"Simu Jan-Mai Oct-Dec\" (83.84 h)");
 near(rb.taken,117,"time off taken = register P2 (15 × 7.8 h = 117 h)");
 near(rb.counters.sunday,19.5,"Sunday hours = register W2 (19.5 h)");
 w.Date.now=realNow;

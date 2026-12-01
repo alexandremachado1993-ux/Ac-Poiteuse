@@ -48,6 +48,8 @@ const Validation = (() => {
         menuSide: v => v === "left" || v === "right",
         theme: v => v === "auto" || v === "light" || v === "dark",
         introDone: v => typeof v === "boolean",   /* 3.3 */
+        startHidden: v => typeof v === "boolean",   /* 4.9: "To get started" card hidden */
+        visited: v => isObj(v) && Object.keys(v).length <= 20 && Object.keys(v).every(k => /^[a-z]{1,20}$/.test(k) && v[k] === true),   /* 4.9: pages already opened */
         dashLayout: v => isObj(v) && Object.keys(v).length <= 8 && Object.keys(v).every(view => /^[a-z]{1,20}$/.test(view) && validLayout(v[view])),   /* 3.2 */
         reportExport: v => isObj(v) && (v.format === undefined || v.format === "pdf" || v.format === "xlsx") &&   /* 4.4 */
             (v.team === undefined || v.team === "each" || v.team === "table") && (v.lang === undefined || (isStr(v.lang) && /^[a-z]{2}$/.test(v.lang))) &&
@@ -173,6 +175,8 @@ const Validation = (() => {
             if (!isStr(r.date) || !validDate(r.date)) err("correctionRequest.badDate:" + r.id);
         });
         list("leaveMovements", () => {});
+        list("documents", r => { if (!userIds.has(r.userId)) err("document.unknownUser:" + r.id); });
+        list("payments", r => { if (!userIds.has(r.userId)) err("payment.unknownUser:" + r.id); });
         list("weekValidations", r => {
             if (!userIds.has(r.userId)) err("weekValidation.unknownUser:" + r.id);
             if (Store.WEEK_STATUSES.indexOf(r.status) < 0) err("weekValidation.badStatus:" + r.id);

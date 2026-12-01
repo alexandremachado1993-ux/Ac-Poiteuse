@@ -89,8 +89,8 @@ const ValidationPage = (() => {
                 E(t("sheet.col.detail")) + '</th><th class="num">' + E(t("sheet.col.dayTotal")) + "</th></tr></thead><tbody>" + rows + "</tbody></table></div>" +
                 '<div class="figures" style="margin-top:1rem">' +
                 "<div><span>" + E(t("sheet.done")) + "</span><strong>" + Utils.hours(s.done) + "</strong><small>" + E(t("week.goalOf", { goal: Utils.hours(s.goal) })) + "</small></div>" +
-                "<div><span>" + E(t("leave.l.ot25")) + "</span><strong>" + Utils.hours(s.overtime.h25) + "</strong></div>" +
-                "<div><span>" + E(t("leave.l.ot50")) + "</span><strong>" + Utils.hours(s.overtime.h50) + "</strong></div>" +
+                "<div><span>" + E(t("leave.l.ot25")) + "</span><strong>" + Hours.otHtml(s.overtime.h25, s.overtime.v25) + "</strong></div>" +
+                "<div><span>" + E(t("leave.l.ot50")) + "</span><strong>" + Hours.otHtml(s.overtime.h50, s.overtime.v50) + "</strong></div>" +
                 "<div><span>" + E(t("sheet.col.night")) + "</span><strong>" + Utils.hours(s.counters.night) + "</strong></div>" +
                 /* 3.0: the value of the week like the managers' register "OK" */
                 (Store.org().hoursMethod !== "countdown" ? "<div><span>" + E(t(s.register.paid ? "week.valuedPaid" : "week.valuedBank")) + "</span><strong>" +
@@ -134,6 +134,8 @@ const ValidationPage = (() => {
         const leads = Store.weekLeadsOf(r.userId);
         const leadAway = r.status === "sent" && leads.length > 0 && leads.every(id => Store.isAway(id));
         const askUnlock = r.status === "locked" && !r.unlockRequest && Permissions.can("timesheet.week.review") && !canLock && r.userId !== me;
+        /* 4.9.1: unlock request of the technician left unanswered too long → the team lead may take over */
+        const takeOver = r.status === "locked" && !canLock && Permissions.can("timesheet.week.review") && r.userId !== me && Store.unlockOverdue(r);
         const tb = weekTable(r.userId, r.year, r.week);
         const reports = Store.correctionRequests(r.userId).filter(x => x.status === "open");
         UI.openSheet('<div class="title-row"><span class="person">' + UI.avatar(nameOf(r.userId)) + "<span><strong>" + E(nameOf(r.userId)) + "</strong><small>" +
@@ -145,11 +147,12 @@ const ValidationPage = (() => {
             ((r.history || []).length ? "<h3>" + E(t("week.history")) + '</h3><ul class="feed">' + r.history.map(h => "<li>" + UI.avatar(nameOf(h.by), "small") +
                 "<div><strong>" + E(nameOf(h.by)) + "</strong> — " + E(t(STEP[h.to] || "week.step.returned")) +
                 (h.comment ? " · « " + E(h.comment) + " »" : "") + '<br><small class="muted">' + E(Utils.dateTime(new Date(h.at).getTime())) + "</small></div></li>").join("") + "</ul>" : "") +
-            (canReview || askUnlock || (canLock && ["pending_lock", "locked", "sent"].indexOf(r.status) >= 0)
+            (canReview || askUnlock || takeOver || (canLock && ["pending_lock", "locked", "sent"].indexOf(r.status) >= 0)
                 ? "<label>" + E(t("week.comment")) + '<textarea id="wdComment" rows="2" maxlength="300" style="width:100%"></textarea></label>' : "") +
             '<p class="error" id="wdErr"></p><div class="actions"><button type="button" class="button" data-close>' + E(t("common.close")) + '</button><span class="spacer"></span>' +
             (canReview ? '<button type="button" class="button" data-wd="review:return">' + UI.icon("x") + E(t("week.return")) + "</button>" +
                 '<button type="button" class="button ok" data-wd="review:validate">' + UI.icon("check") + E(t("week.validate")) + "</button>" : "") +
+            (takeOver ? '<button type="button" class="button" data-wd="lock:return">' + UI.icon("undo") + E(t("week.takeOver")) + "</button>" : "") +
             (askUnlock ? '<button type="button" class="button" data-wd="unlock:ask">' + UI.icon("undo") + E(t("week.askUnlock")) + "</button>" : "") +
             (canLock && leadAway ? '<button type="button" class="button ok" data-wd="lock:lock">' + UI.icon("lock") + E(t("week.lock")) + "</button>" : "") +
             (canLock && r.status === "pending_lock" ? '<button type="button" class="button" data-wd="lock:return">' + UI.icon("x") + E(t("week.return")) + "</button>" +
@@ -174,7 +177,8 @@ const ValidationPage = (() => {
         const leadAway = r => Store.weekLeadsOf(r.userId).length > 0 && Store.weekLeadsOf(r.userId).every(id => Store.isAway(id));
         return Store.weekValidations().filter(r => r.userId !== me &&
             ((review && r.status === "sent") || (lock && r.status === "pending_lock") ||
-             (lock && r.status === "sent" && leadAway(r)) || (lock && r.status === "locked" && !!r.unlockRequest)));
+             (lock && r.status === "sent" && leadAway(r)) || (lock && r.status === "locked" && !!r.unlockRequest) ||
+             (review && r.status === "locked" && Store.unlockOverdue(r))));
     }
     /* 3.0.1: leave requests waiting for the signed-in person (decision, cancellation, or opinion) */
     function leaveWaiting() {

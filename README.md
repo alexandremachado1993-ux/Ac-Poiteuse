@@ -1,4 +1,4 @@
-# My Time Keeper (formerly AC Conger Payer + pointage) — version 4.7.6
+# My Time Keeper (formerly AC Conger Payer + pointage) — version 4.7.8
 
 Clocking, timesheets, leave and absences for itinerant service technicians (SAT France, Auxiliar Conservera).
 **Local** application: HTML / CSS / JavaScript, **no library**, **no server**, works offline.

@@ -49,6 +49,7 @@ const Leave = (() => {
             date.setUTCDate(date.getUTCDate() + 1);
         }
         if (days && request.startDate === request.endDate && (request.half === "am" || request.half === "pm")) days = 0.5;
+        if (days && request.hours > 0 && Store.org().dayHours > 0) days = request.hours / Store.org().dayHours;   /* 4.9.1: imported in hours */
         return days;
     }
 

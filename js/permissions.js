@@ -30,13 +30,14 @@ const Permissions = (() => {
        permissions.request, leave.balance.manage, absence.sensitive.view. */
     const ALL = [
         "timeclock.self", "timeclock.team.view", "timeclock.global.view", "timeclock.report_issue",
-        "timeclock.correction.request", "timeclock.correction.approve", "timeclock.correction.audit",
+        "timeclock.correction.request", "timeclock.correction.approve", "timeclock.correction.audit", "timeclock.import",
         "leave.self.request", "leave.self.view", "leave.team.view", "leave.team.review",
         "leave.global.view", "leave.global.approve", "leave.global.audit", "leave.balance.manage",
         "employees.team.view", "employees.global.view", "employees.manage",
         "reports.self.view", "reports.team.view", "reports.global.view", "reports.export",
         "settings.view", "settings.manage", "permissions.request", "permissions.manage",
         "backups.manage", "audit.view", "absence.sensitive.view",
+        "hours.payment.manage",   /* 4.8: records the payment of due hours (director only) */
         "timesheet.week.review", "timesheet.week.lock",   /* week validation (10/11/2026): team lead first, then quality OR director */
         "leave.team.approve",   /* 3.0: decision on the leave of the technicians of one's perimeter (rule leaveSingleDecision) */
         "password.team.reset"   /* 4.3: forgotten password — the team lead resets it for the people of his perimeter */
@@ -61,11 +62,11 @@ const Permissions = (() => {
     /* 3.0 (hierarchy of 10/11/2026): the team lead does not request leave for
        himself; he sees, validates and follows the balances of his technicians.
        Quality manager and director do not manage their own leave in the app. */
-    const LEAD = ["timeclock.team.view", "timeclock.report_issue", "timeclock.correction.request",
+    const LEAD = ["timeclock.team.view", "timeclock.import", "timeclock.report_issue", "timeclock.correction.request",
         "leave.team.view", "leave.team.review", "leave.team.approve", "employees.team.view", "reports.self.view", "reports.team.view", "permissions.request",
         "timesheet.week.review", "password.team.reset"];
     /* 4.1.6 (13/11/2026): both managers (quality + director) have ALL the rights — same list for both */
-    const MANAGER = ["timeclock.team.view", "timeclock.global.view", "timeclock.correction.audit", "timeclock.correction.request", "timeclock.correction.approve",
+    const MANAGER = ["timeclock.team.view", "timeclock.import", "timeclock.global.view", "timeclock.correction.audit", "timeclock.correction.request", "timeclock.correction.approve",
         "leave.team.view", "leave.global.view", "leave.global.approve", "leave.global.audit", "leave.balance.manage", "employees.team.view", "employees.global.view",
         "employees.manage", "reports.self.view", "reports.team.view", "reports.global.view", "reports.export", "settings.view", "settings.manage",
         "permissions.manage", "permissions.request", "audit.view", "timesheet.week.lock", "backups.manage", "absence.sensitive.view"];   /* request: to obtain a right from the other manager */
@@ -73,7 +74,7 @@ const Permissions = (() => {
         technician: TECH,
         team_lead: LEAD,
         quality: MANAGER,
-        director: MANAGER.slice(),
+        director: MANAGER.concat(["hours.payment.manage"]),
         /* 3.0: IT department — accounts, rights and backups; no access to hours or leave */
         it_admin: ["employees.manage", "permissions.manage", "backups.manage", "settings.view"]
     };

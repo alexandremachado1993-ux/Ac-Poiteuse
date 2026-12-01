@@ -45,13 +45,16 @@ const LeavePage = (() => {
     const isAdmin = () => Permissions.can("leave.global.approve");   /* request on behalf of a technician */
     const me = () => Store.currentUserId();
     const typeLabel = type => t(TYPE_KEYS[type] || "leave.type.other");
+    /* 4.7.11: a family-event request shows its event (family event - birth) */
+    const withEvent = (r, label) => (r.type === "family_event" && FamilyEvents.find(r.event) ? label + " — " + t(FamilyEvents.find(r.event).name) : label);
+    const daysOfRequest = r => (r.type === "family_event" && FamilyEvents.find(r.event) ? FamilyEvents.daysOf(r.startDate, r.endDate) : workingDays(r));
     /* 3.0: what a viewer may read of someone else's absence — a justified absence
        (sickness…) is health-related: its type only with "absence.sensitive.view" */
     function shownType(r) {
-        if (r.userId === me()) return typeLabel(r.type);
+        if (r.userId === me()) return withEvent(r, typeLabel(r.type));
         if (!seesTeam() && Store.org().calendarForTechnicians !== "withReason") return t("leave.type.absent");
         if (r.type === "justified" && !Permissions.can("absence.sensitive.view")) return t("leave.type.absent");
-        return typeLabel(r.type);
+        return withEvent(r, typeLabel(r.type));
     }
     const shownComment = r => (r.userId === me() || (seesTeam() && (r.type !== "justified" || Permissions.can("absence.sensitive.view"))) ? r.comment : "");
     const halfLabel = r => (r.half === "am" ? " (" + t("leave.half.am") + ")" : r.half === "pm" ? " (" + t("leave.half.pm") + ")" : "");
@@ -278,21 +281,22 @@ const LeavePage = (() => {
             (r.cancelRequest ? '<div class="banner warn">' + E(t("lv.cancelAsked", { date: Utils.dateTime(new Date(r.cancelRequest.at).getTime()) })) +
                 (r.cancelRequest.comment ? " — « " + E(r.cancelRequest.comment) + " »" : "") + "</div>" : "") +
             (editDraft
-                ? '<div class="grid-2"><label>' + E(t("leave.col.type")) + '<select id="drType">' + TYPES.map(k => '<option value="' + k + '"' + (k === r.type ? " selected" : "") + ">" +
+                ? '<div class="grid-2"><label>' + E(t("leave.col.type")) + '<select id="drType"' + (r.event ? " disabled" : "") + '>' + TYPES.map(k => '<option value="' + k + '"' + (k === r.type ? " selected" : "") + ">" +
                     E(typeLabel(k)) + "</option>").join("") + "</select></label><span></span>" +
                   "<label>" + E(t("leave.from")) + '<input type="date" id="drStart" value="' + E(r.startDate) + '"></label>' +
                   "<label>" + E(t("leave.to")) + '<input type="date" id="drEnd" value="' + E(r.endDate) + '"></label></div>' +
                   "<label>" + E(t("leave.comment")) + '<input type="text" id="drComment" maxlength="200" value="' + E(r.comment) + '"></label>'
                 : "<dl><dt>" + E(t("leave.col.from")) + "</dt><dd>" + Utils.dateDmy(r.startDate) + "</dd>" +
                   "<dt>" + E(t("leave.col.to")) + "</dt><dd>" + Utils.dateDmy(r.endDate) + "</dd>" +
-                  "<dt>" + E(t("leave.col.days")) + "</dt><dd>" + (r.type === "paid_leave" ? Utils.days(workingDays(r)) : workingDays(r) + " " + E(t("common.daysShort"))) + "</dd>" +
+                  "<dt>" + E(t("leave.col.days")) + "</dt><dd>" + (r.type === "paid_leave" ? Utils.days(workingDays(r)) : daysOfRequest(r) + " " + E(t("common.daysShort"))) + "</dd>" +
                   (shownComment(r) ? "<dt>" + E(t("leave.comment")) + "</dt><dd>" + E(shownComment(r)) + "</dd>" : "") +
                   (r.review ? "<dt>" + E(t("lv.review")) + "</dt><dd>" + E(t("lv.opinion." + r.review.opinion)) + " — " + E(nameOf(r.review.by)) +
                       (r.review.comment ? " : « " + E(r.review.comment) + " »" : "") + "</dd>" : "") +
                   (r.decidedBy ? "<dt>" + E(t("cal.decision")) + "</dt><dd>" + E(t("leave.decidedBy", { name: r.decidedBy })) +
                       (r.decisionComment ? " : « " + E(r.decisionComment) + " »" : "") + (r.bypassReason ? "<br><small>" + E(t("lv.bypassDone", { reason: r.bypassReason })) + "</small>" : "") + "</dd>" : "") +
                   (r.imported ? "<dt></dt><dd>" + UI.badge(t("flag.imported"), "neutral") + "</dd>" : "") + "</dl>") +
-            (["paid_leave", "time_off"].indexOf(r.type) < 0 ? '<p class="info">' + E(t("leave.otherInfo")) + "</p>" : "") +
+            (r.type === "family_event" && FamilyEvents.find(r.event) ? '<p class="info">' + E(t(FamilyEvents.isCredited(r) ? "fe.creditedInfo" : "fe.sickInfo", { ref: FamilyEvents.find(r.event).ref })) + "</p>"
+                : ["paid_leave", "time_off"].indexOf(r.type) < 0 ? '<p class="info">' + E(t("leave.otherInfo")) + "</p>" : "") +
             /* conflicts within the perimeter */
             (conflicts.length ? '<div class="banner warn"><strong>' + E(t("lv.conflicts", { n: conflicts.length })) + "</strong><br>" +
                 conflicts.map(x => E(x.userName) + " — " + E(typeLabel(x.type)) + " " + Utils.dateDmy(x.startDate) + " → " + Utils.dateDmy(x.endDate) +
@@ -347,11 +351,15 @@ const LeavePage = (() => {
                 if (!Store.decideRequest(ownerId, id, b.dataset.decide, me(), o)) return err(o.result || "forbidden");
                 UI.closeSheet();
             }));
-            const draftFields = () => ({ type: q("#drType").value, startDate: q("#drStart").value, endDate: q("#drEnd").value, comment: q("#drComment").value.trim() });
+            const draftFields = () => ({ type: r.event ? r.type : q("#drType").value, startDate: q("#drStart").value, endDate: q("#drEnd").value, comment: q("#drComment").value.trim() });
             const draftOk = f => {
                 if (!f.startDate || !f.endDate) { q("#dtErr").textContent = t("leave.errDates"); return false; }
                 if (f.endDate < f.startDate) { q("#dtErr").textContent = t("leave.errOrder"); return false; }
                 if (f.type === "other" && !f.comment) { q("#dtErr").textContent = t("leave.errComment"); return false; }
+                if (r.event) {   /* 4.7.11: the days of the convention */
+                    const bad = Store.withUser(ownerId, () => FamilyEvents.check(Object.assign({}, r, f), Store.requests(), r.id));
+                    if (bad) { q("#dtErr").textContent = t("lv.err." + bad); return false; }
+                }
                 return true;
             };
             if (q("[data-savedraft]")) q("[data-savedraft]").addEventListener("click", () => {
@@ -383,6 +391,10 @@ const LeavePage = (() => {
         UI.openSheet("<h2>" + E(t("leave.newRequest")) + "</h2>" +
             (admin ? "<label>" + E(t("cal.employee")) + '<select id="nrWho">' + persons.map(x => '<option value="' + E(x.id) + '">' + E(x.name) + "</option>").join("") + "</select></label>" : "") +
             "<label>" + E(t("leave.col.type")) + '<select id="nrType">' + TYPES.map(k => '<option value="' + k + '">' + E(typeLabel(k)) + "</option>").join("") + "</select></label>" +
+            /* 4.7.11: family event of the convention — the event, then a new event or the rest of one already started */
+            '<div id="nrFamRow" hidden><label>' + E(t("leave.event")) + '<select id="nrEvent"></select></label>' +
+                '<label id="nrOccRow">' + E(t("leave.occurrence")) + '<select id="nrOcc"></select></label>' +
+                '<p class="info" id="nrFamInfo"></p></div>' +
             '<div class="grid-2"><label>' + E(t("leave.from")) + '<input type="date" id="nrStart"></label><label>' + E(t("leave.to")) + '<input type="date" id="nrEnd"></label></div>' +
             /* 3.0: half day, only for a one-day request */
             '<label id="nrHalfRow" hidden>' + E(t("leave.half")) + '<select id="nrHalf"><option value="">' + E(t("leave.half.full")) + "</option>" +
@@ -398,15 +410,42 @@ const LeavePage = (() => {
         dlg => {
             const q = s => dlg.querySelector(s);
             const owner = () => (admin ? q("#nrWho").value : me());
-            const fields = () => ({ type: q("#nrType").value, startDate: q("#nrStart").value, endDate: q("#nrEnd").value,
-                half: q("#nrStart").value && q("#nrStart").value === q("#nrEnd").value ? q("#nrHalf").value : "", comment: q("#nrComment").value.trim() });
+            const isFam = () => q("#nrType").value === "family_event";
+            const fields = () => Object.assign({ type: q("#nrType").value, startDate: q("#nrStart").value, endDate: q("#nrEnd").value,
+                half: !isFam() && q("#nrStart").value && q("#nrStart").value === q("#nrEnd").value ? q("#nrHalf").value : "", comment: q("#nrComment").value.trim() },
+                isFam() ? { event: q("#nrEvent").value, eventGroup: q("#nrOcc").value } : {});
+            /* 4.7.11: events the managers opened, the occurrences left to take, the days left, the end proposed (Monday → Friday, holidays excluded) */
+            let endTouched = false;
+            const ownRequests = () => Store.withUser(owner(), () => Store.requests());
+            const fillEvents = () => {
+                const list = FamilyEvents.enabledList();
+                q("#nrEvent").innerHTML = list.map(e => '<option value="' + E(e.code) + '">' + E(t(e.name)) + " (" + E(t("fe.days", { n: e.days })) + ")</option>").join("");
+                q("#nrFamInfo").textContent = list.length ? "" : t("fe.noneEnabled");
+            };
+            const fillOccurrences = () => {
+                const code = q("#nrEvent").value, reqs = ownRequests();
+                const open = code ? FamilyEvents.openOccurrences(code, reqs) : [];
+                q("#nrOccRow").hidden = !open.length;
+                q("#nrOcc").innerHTML = '<option value="">' + E(t("leave.occNew")) + "</option>" +
+                    open.map(o => '<option value="' + E(o.group) + '">' + E(t("fe.occLabel", { date: Utils.dateDmy(o.start), left: o.left })) + "</option>").join("");
+            };
+            const famPreview = () => {
+                const ev = FamilyEvents.find(q("#nrEvent").value);
+                if (!ev) return;
+                const start = q("#nrStart").value, year = (start || Utils.isoLocal(Date.now())).slice(0, 4);
+                const left = FamilyEvents.daysLeft(ev.code, ownRequests(), q("#nrOcc").value, year, "");
+                q("#nrFamInfo").textContent = t(ev.pool ? "fe.hintYear" : "fe.hint", { days: ev.days, ref: ev.ref, left }) +
+                    (ev.code === "spouseDeathKids" ? " " + t("fe.nonCumul") : "") + " " + t("fe.proof");
+                if (start && !endTouched && left > 0) q("#nrEnd").value = FamilyEvents.endFor(start, left);
+            };
             /* live preview: days counted, notice period (15 + 10.4), balance exceeded — shown when typing (10/11/2026) */
             const preview = () => {
                 const f = fields();
-                q("#nrHalfRow").hidden = !(f.startDate && f.startDate === f.endDate);
+                q("#nrFamRow").hidden = !isFam();
+                q("#nrHalfRow").hidden = isFam() || !(f.startDate && f.startDate === f.endDate);
                 const ok = f.startDate && f.endDate && f.endDate >= f.startDate;
                 const r = Object.assign({ userId: owner() }, f);
-                q("#nrDays").textContent = ok ? t("cal.daysPreview", { n: workingDays(r) }) : "";
+                q("#nrDays").textContent = ok ? t("cal.daysPreview", { n: isFam() ? FamilyEvents.daysOf(f.startDate, f.endDate) : workingDays(r) }) : "";
                 const warn = [];
                 if (ok && owner()) {
                     const n = Store.noticeOf(r, owner());
@@ -420,14 +459,22 @@ const LeavePage = (() => {
                 q("#nrWarn").hidden = !warn.length;
                 q("#nrWarn").textContent = warn.join(" ");
             };
-            ["#nrStart", "#nrEnd", "#nrType", "#nrHalf"].forEach(s => q(s).addEventListener("change", preview));
-            if (admin) q("#nrWho").addEventListener("change", preview);
+            const refresh = () => { if (isFam()) { famPreview(); } preview(); };
+            ["#nrStart", "#nrType", "#nrHalf", "#nrOcc"].forEach(s => q(s).addEventListener("change", () => { if (s === "#nrStart" || s === "#nrType" || s === "#nrOcc") endTouched = false; refresh(); }));
+            q("#nrEnd").addEventListener("change", () => { endTouched = true; preview(); });
+            q("#nrEvent").addEventListener("change", () => { endTouched = false; fillOccurrences(); refresh(); });
+            if (admin) q("#nrWho").addEventListener("change", () => { fillOccurrences(); refresh(); });
+            fillEvents(); fillOccurrences();
             const create = draft => {
                 const f = fields();
                 if (!f.startDate || !f.endDate) { q("#nrError").textContent = t("leave.errDates"); return; }
                 if (f.endDate < f.startDate) { q("#nrError").textContent = t("leave.errOrder"); return; }
                 if (admin && !owner()) { q("#nrError").textContent = t("admin.noTechnician"); return; }
                 if (f.type === "other" && !f.comment) { q("#nrError").textContent = t("leave.errComment"); return; }
+                if (f.type === "family_event") {   /* 4.7.11: an event of the convention, within its days */
+                    const bad = !f.event ? "familyUnknown" : FamilyEvents.check(f, ownRequests(), "");
+                    if (bad) { q("#nrError").textContent = t("lv.err." + bad); return; }
+                }
                 if (overlaps(owner(), f.startDate, f.endDate)) { q("#nrError").textContent = t("leave.errOverlap"); return; }
                 if (!Store.withUser(owner(), () => Store.addRequest(Object.assign(f, { draft })))) {
                     q("#nrError").textContent = t(Store.org().leaveNoticeBlocks && Store.noticeOf(f, owner()).late ? "lv.warn.lateBlocked" : "lv.err.forbidden");
@@ -445,44 +492,76 @@ const LeavePage = (() => {
 
     /* ---------- Management ---------- */
 
-    function card(title, big, cls, lines) {
-        return '<div class="balance-card"><span class="balance-title">' + E(title) + '</span><strong class="balance-value ' + (cls || "") + '">' +
-            E(big) + "</strong>" + (lines.length ? "<dl>" + lines.map(l => "<dt>" + E(l[0]) + "</dt><dd>" + E(l[1]) + "</dd>").join("") + "</dl>" : "") + "</div>";
+    const weeks = () => ({ from: Store.org().paidOvertimeFromWeek, to: Store.org().paidOvertimeToWeek });   /* campaign weeks of the organisation */
+    /* 4.8: what is due vs what has been paid — green bar = settled, orange = still to pay. Totals only (no payment detail). */
+    function payRowsHtml(r, compact) {
+        const wk = weeks();
+        const kinds = [["sunday", "leave.l.sunday", r.sundayPremium || 0], ["campaign", "leave.l.toPay", r.toPay || 0]];
+        const rows = kinds.filter(k => k[2] > 0.004 || (r.paid && r.paid[k[0]] > 0)).map(([k, label, due]) => {
+            const paid = (r.paid && r.paid[k]) || 0, left = due - paid, pct = due > 0 ? Math.max(0, Math.min(100, paid / due * 100)) : 100, done = left <= 0.004;
+            return '<div class="pay-row"><div class="pay-head"><span>' + E(compact ? t("pay.kind." + k, wk) : t(label, wk)) + "</span><span>" +
+                E(t("pay.paidOf", { paid: Utils.hours(paid), due: Utils.hours(due) })) + '</span></div><div class="pay-bar" role="img" aria-label="' + Math.round(pct) + ' %"><i class="' +
+                (done ? "done" : "left") + '" style="width:' + pct.toFixed(0) + '%"></i></div>' +
+                UI.badge(done ? t("pay.settled") : t("pay.left", { n: Utils.hours(left) }), done ? "success" : "warning") + "</div>";
+        }).join("");
+        return rows ? '<div class="pay-block">' + rows + "</div>" : "";
     }
 
-    /* Balances of the current account. 3.0: leave of the current period (May → May) with
-       the days carried over; recovery like the managers' register "OK" (valued weeks,
-       time off taken, hours to be PAID for the summer weeks). */
-    function recoveryCard(r) {
-        if (r.method === "register") return card(t("leave.recoveryBalance"), Utils.hours(r.total), r.total < 0 ? "negative" : "", [
-            [t("leave.l.valued", { date: Utils.dateDmy(r.upTo) }), Utils.hours(r.bank)],
-            [t("leave.l.taken"), (r.taken > 0 ? "−" : "") + Utils.hours(r.taken)]]
-            .concat(r.toPay ? [[t("leave.l.toPay"), Utils.hours(r.toPay)]] : [])
-            .concat(r.sundayPremium ? [[t("leave.l.sunday"), Utils.hours(r.sundayPremium)]] : []));
-        return card(t("leave.recoveryBalance"), Utils.hours(r.total), r.total < 0 ? "negative" : "", [
-            [t("leave.l.weeks", { date: Utils.dateDmy(r.upTo) }), Utils.hours(r.bank)],
-            [t("leave.l.night"), "+" + Utils.hours(r.premiumNight)],
-            [t("leave.l.holiday"), "+" + Utils.hours(r.premiumHoliday)],
-            [t("leave.l.taken"), (r.taken > 0 ? "−" : "") + Utils.hours(r.taken)]]);
+    /* 4.9: the personal board — 4 key figures, then "outside the campaign" (to recover) and "campaign" (to pay) side by side */
+    function boardHtml(b, r, opts) {
+        const D = Store.org().dayHours || 7.8, wk = weeks(), H = Utils.hours, c = r.counters;
+        const seg = (parts, total) => '<div class="lb-bar" role="img">' + parts.map(x => x[0] > 0.004 && total > 0.004 ? '<i class="' + x[1] + '" style="width:' + Math.min(100, x[0] / total * 100).toFixed(1) + '%"></i>' : "").join("") + "</div>";
+        const row = (dot, label, value, side, cls) => '<div class="lb-r ' + (cls || "") + '"><span class="lb-dot ' + dot + '"></span><span>' + label + '</span><strong>' + E(value) + '</strong><small>' + E(side || "") + "</small></div>";
+        const pill = (text, kind) => ' <span class="lb-pill ' + kind + '">' + E(text) + "</span>";
+        const camp = Math.max(0, r.toPay), left = Math.max(0, camp - r.payPaid), avail = r.available;
+        const usedOut = Math.max(0, r.bank), sunDue = r.sundayPremium || 0, sunPaid = (r.paid && r.paid.sunday) || 0;
+        const noLeave = !!(opts && opts.noLeave);
+        const strip = '<div class="lb-strip' + (noLeave ? " three" : "") + '">' + (noLeave ? "" :
+            '<div class="lb-k"><small>' + E(t("lb.k.leave")) + "</small><b>" + E(b ? Utils.days(b.available) : "—") + "</b><span>" + E(b ? t("lb.k.leaveSub", { taken: Utils.days(b.taken) }) + (b.pending ? " · " + t("lb.k.leavePending", { n: Utils.days(b.pending) }) : "") + (b.carried ? " · " + t("leave.carriedDays") + " " + Utils.days(b.carried) : "") : t("leave.needHireDate")) + "</span></div>") +
+            '<div class="lb-k"><small>' + E(t("lb.k.recover")) + '</small><b class="' + (avail < 0 ? "negative" : "") + '">' + E(H(avail)) + "</b><span>" + E(t("lb.k.recoverSub", { taken: H(r.taken), days: Utils.days(r.taken / D) })) + "</span></div>" +
+            '<div class="lb-k pay"><small>' + E(t("lb.k.pay", wk)) + "</small><b>" + E(H(camp)) + "</b><span>" + E(t("lb.k.paySub", { left: H(left) })) + "</span></div>" +
+            '<div class="lb-k"><small>' + E(t("lb.k.progress")) + "</small><b>" + E(H(r.payInProgress)) + "</b><span>" + E(t("lb.k.progressSub")) + "</span></div></div>";
+        if (opts && opts.stripOnly) return strip;
+        const out = '<div class="lb-card"><h3>' + E(t("lb.out.title")) + "</h3><p>" + E(t("lb.out.sub", Object.assign({ day: H(D) }, wk))) + "</p>" +
+            seg([[r.taken, "m"], [r.requested, "hatch"], [r.bankPending, "o"], [avail, "g"]], usedOut) +
+            row("m2", E(t("leave.l.valued", { date: Utils.dateDmy(r.upTo) })), H(r.bank), Utils.days(r.bank / D)) +
+            row("m", E(t("leave.l.taken")), (r.taken > 0 ? "− " : "") + H(r.taken), Utils.days(r.taken / D)) +
+            (r.requested > 0.004 ? row("hatch", E(t("lb.r.requested")) + pill(t("lb.pill.deducted"), "w"), "− " + H(r.requested), Utils.days(r.requested / D)) : "") +
+            (r.bankPending > 0.004 ? row("o", E(t("lb.r.toValidateOut")) + pill(t("lb.pill.deducted"), "w"), "− " + H(r.bankPending), Utils.days(r.bankPending / D)) : "") +
+            row("g", E(t("lb.r.available")), H(avail), Utils.days(avail / D), "total") + "</div>";
+        const pay = '<div class="lb-card"><h3>' + E(t("lb.pay.title", wk)) + "</h3><p>" + E(t("lb.pay.sub")) + "</p>" +
+            seg([[r.payPaid, "g"], [r.payInProgress, "b"], [r.payPending, "o"]], camp) +
+            row("g", E(t("lb.r.paid")), H(r.payPaid), "") +
+            row("b", E(t("lb.r.inProgress")) + pill(t("lb.pill.validated"), "i"), H(r.payInProgress), "") +
+            row("o", E(t("lb.r.toValidate")) + pill(t("lb.pill.who"), "w"), H(r.payPending), "") +
+            row("p", E(t("lb.r.totalCampaign")), H(camp), "", "total") +
+            (sunDue > 0.004 || sunPaid > 0 ? '<div class="lb-sun">' + row("p", E(t("lb.r.sunday")), t("pay.paidOf", { paid: H(sunPaid), due: H(sunDue) }), "") +
+                seg([[Math.min(sunPaid, sunDue), "g"]], sunDue) + UI.badge(sunDue - sunPaid <= 0.004 ? t("pay.settled") : t("pay.left", { n: H(sunDue - sunPaid) }), sunDue - sunPaid <= 0.004 ? "success" : "warning") + "</div>" : "") + "</div>";
+        const detail = '<details class="lb-detail"><summary>' + E(t("lb.detail")) + "</summary><dl>" +
+            "<dt>" + E(t("leave.l.ot25")) + "</dt><dd>" + E(Hours.otText(c.h25, c.v25)) + "</dd><dt>" + E(t("leave.l.ot50")) + "</dt><dd>" + E(Hours.otText(c.h50, c.v50)) + "</dd>" +
+            (r.paidOvertime && c.h25 + c.h50 > 0.004 ? "<dt>" + E(t("leave.l.otPaid", wk)) + "</dt><dd>" + E(H(r.paidOvertime.h25 + r.paidOvertime.h50)) + "</dd><dt>" + E(t("leave.l.otRecover")) + "</dt><dd>" + E(H(c.h25 + c.h50 - r.paidOvertime.h25 - r.paidOvertime.h50)) + "</dd>" : "") +
+            (r.current ? "<dt>" + E(t("leave.currentWeekTitle", { n: r.current.week })) + "</dt><dd>" + E(Countdown.parts(r.current.toRecover).value) + "</dd>" : "") + "</dl></details>";
+        return strip + '<div class="lb-two">' + out + pay + "</div>" + detail;
+    }
+
+    /* 4.9: balance year by year (option D): carried over to the next year, with a "remaining 20xx" counter per closed year */
+    function yearsHtml() {
+        const y = Hours.yearBalances(), H = Utils.hours;
+        if (y.rows.length < 2 && !y.rows.some(r => r.year < y.current)) return "";
+        const chips = y.rows.filter(r => r.year < y.current && r.remaining > 1 / 120)
+            .map(r => '<span class="yr-chip">' + E(t("yr.remaining", { year: r.year, h: H(r.remaining) })) + "</span>").join("");
+        return '<section class="yr-balance"><h3>' + E(t("yr.title")) + "</h3>" + (chips ? '<div class="yr-chips">' + chips + "</div>" : "") +
+            '<div class="table-wrap"><table><thead><tr><th>' + E(t("yr.year")) + "</th>" +
+            ["yr.c.opening", "yr.c.worked", "yr.c.gained", "yr.c.taken", "yr.c.closing", "yr.c.toPay"].map(k => '<th class="n">' + E(t(k)) + "</th>").join("") + "</tr></thead><tbody>" +
+            y.rows.slice().reverse().map(r => "<tr><td>" + r.year + '</td><td class="n">' + E(H(r.opening)) + '</td><td class="n">' + E(H(r.worked)) + '</td><td class="n">' + E(H(r.gained)) +
+                '</td><td class="n">' + E(r.taken > 0 ? "− " + H(r.taken) : H(0)) + '</td><td class="n"><b>' + E(H(r.closing)) + '</b></td><td class="n">' + E(H(r.toPay)) + "</td></tr>").join("") +
+            '</tbody></table></div><p class="info">' + E(t("yr.info")) + "</p></section>";
     }
 
     function balancesHtml() {
         const b = Leave.balance();
         const r = Hours.recoveryBalance();
-        const c = r.counters;
-        return '<div class="balance-grid">' +
-            (b ? card(t("leave.available"), Utils.days(b.available), "", [[t("leave.earned") + (b.period ? " (" + t("leave.since", { date: Utils.dateDmy(b.period) }) + ")" : ""), Utils.days(b.earned)]]
-                    .concat(b.carried ? [[t("leave.carriedDays"), Utils.days(b.carried)]] : [])
-                    .concat([[t("leave.taken"), Utils.days(b.taken)]])
-                    .concat(b.pending ? [[t("leave.pending"), Utils.days(b.pending)]] : [])
-                    .concat(b.previousLeft ? [[t("leave.previousLeft"), Utils.days(b.previousLeft)]] : []))
-               : card(t("leave.paidLeave"), "—", "", [[t("leave.needHireDate"), ""]])) +
-            recoveryCard(r) +
-            card(t("leave.overtime"), Utils.hours(c.h25 + c.h50), "", [[t("leave.l.ot25"), Utils.hours(c.h25)], [t("leave.l.ot50"), Utils.hours(c.h50)]]) +
-            /* 4.7.1: the figure alone in big, its meaning on the line under it */
-            (r.current ? card(t("leave.currentWeekTitle", { n: r.current.week }), Countdown.parts(r.current.toRecover).value,
-                r.current.toRecover < 0 ? "negative" : "positive", [[Countdown.parts(r.current.toRecover).label, ""], [t("leave.l.notYet"), ""]]) : "") +
-            "</div>" +
+        return boardHtml(b, r) + yearsHtml() +
             /* 3.0 (13): carry-over on request — the deciders record it */
             (b && b.previousLeft > 0 && Permissions.can("leave.self.request")
                 ? '<div class="card" style="margin-top:1rem"><p>' + E(t("leave.carryInfo", { n: Utils.days(b.previousLeft) })) + "</p>" +
@@ -575,21 +654,44 @@ const LeavePage = (() => {
             '<div id="lvReqTable">' + queueTableHtml() + "</div></div>";
     }
 
+    /* 4.8: paid / left to pay per person, as bars (everybody who sees the balances); the director adds a payment by hand here */
+    function payTrackingHtml(rows) {
+        const cards = rows.map(({ x, rb }) => ({ x, html: payRowsHtml(rb, true) })).filter(c => c.html);
+        if (!cards.length) return "";
+        const manage = Permissions.can("hours.payment.manage");
+        return "<h3>" + E(t("pay.col")) + '</h3><div class="pay-track">' + cards.map(c => '<div class="pay-card"><strong>' + E(c.x.name) + "</strong>" + c.html +
+            (manage ? '<div class="actions"><button type="button" class="button mini" data-pay="' + E(c.x.id + "|sunday") + '">+ ' + E(t("pay.kind.sunday")) +
+                '</button><button type="button" class="button mini" data-pay="' + E(c.x.id + "|campaign") + '">+ ' + E(t("pay.kind.campaign", weeks())) + "</button></div>" : "") + "</div>").join("") + "</div>";
+    }
+
+    /* 4.8: the director alone sees the detail of the payments (and can cancel one) */
+    function paymentsHistoryHtml() {
+        const list = Store.payments();
+        if (!list.length) return "";
+        return "<h3>" + E(t("pay.history")) + '</h3><div class="scroll"><table class="table"><tbody>' + list.slice(0, 30).map(p =>
+            "<tr><td>" + Utils.dateDmy(p.at.slice(0, 10)) + "</td><td>" + E(nameOf(p.userId)) + "</td><td>" + E(t("pay.kind." + p.kind, weeks())) + '</td><td class="num">' + Utils.hours(p.hours) +
+            '</td><td><button type="button" class="button mini danger" data-unpay="' + E(p.id) + '">' + E(t("common.cancel")) + "</button></td></tr>").join("") + "</tbody></table></div>";
+    }
+
     /* 3.0: balances of one's perimeter — the team lead sees his technicians, the managers everybody */
     function balancesAdminHtml() {
         const rows = people().filter(x => Permissions.has(x.id, "leave.self.request"))
             .map(x => Store.withUser(x.id, () => ({ x, lb: Leave.balance(), rb: Hours.recoveryBalance() })));
-        return '<div class="card"><h2>' + E(t("cal.balancesTitle")) + '</h2><div class="scroll"><table class="table"><thead><tr><th>' + E(t("admin.col.person")) +
-            '</th><th class="num">' + E(t("leave.earned")) + '</th><th class="num">' + E(t("leave.carriedDays")) + '</th><th class="num">' + E(t("leave.taken")) +
-            '</th><th class="num">' + E(t("leave.pending")) + '</th><th class="num">' + E(t("leave.available")) + '</th><th class="num">' + E(t("leave.recoveryBalance")) +
-            '</th><th class="num">' + E(t("rep.col.toPay")) + "</th><th></th></tr></thead><tbody>" +
+        const wk = weeks(), H = Utils.hours, th = (k, o) => '<th class="num">' + E(t(k, o)) + "</th>";
+        const num = (v, neg) => '<td class="num' + (neg && v < -0.004 ? " negative" : "") + '">' + H(v) + "</td>";
+        return '<div class="card"><h2>' + E(t("cal.balancesTitle")) + '</h2><div class="scroll"><table class="table compact"><thead><tr><th rowspan="2">' + E(t("admin.col.person")) +
+            '</th><th colspan="5">' + E(t("leave.type.paid")) + '</th><th colspan="4">' + E(t("lb.out.title")) + '</th><th colspan="4">' + E(t("lb.pay.title", wk)) + '</th><th rowspan="2"></th></tr><tr>' +
+            th("leave.earned") + th("leave.carriedDays") + th("leave.taken") + th("leave.pending") + th("leave.available") +
+            th("lb.r.available") + th("leave.l.taken") + th("lb.r.requested") + th("lb.r.toValidateOut") +
+            th("lb.r.paid") + th("lb.r.inProgress") + th("lb.r.toValidate") + th("lb.r.totalCampaign") + "</tr></thead><tbody>" +
             rows.map(({ x, lb, rb }) => '<tr><td><span class="person">' + UI.avatar(x.name, "small") + "<span>" + E(x.name) + "<small>" + E(x.jobTitle || "") + "</small></span></span></td>" +
                 (lb ? '<td class="num">' + Utils.days(lb.earned) + '</td><td class="num">' + Utils.days(lb.carried) + '</td><td class="num">' + Utils.days(lb.taken) + '</td><td class="num">' + Utils.days(lb.pending) +
                     '</td><td class="num"><strong>' + Utils.days(lb.available) + "</strong>" + (lb.previousLeft ? "<br><small>" + E(t("leave.previousLeftShort", { n: Utils.days(lb.previousLeft) })) + "</small>" : "") + "</td>"
                     : '<td colspan="5" class="info">' + E(t("leave.needHireDate")) + "</td>") +
-                '<td class="num ' + (rb.total < 0 ? "negative" : "") + '">' + Utils.hours(rb.total) + '</td><td class="num">' + Utils.hours(rb.toPay || 0) + "</td>" +
+                num(rb.available, true) + num(rb.taken) + num(rb.requested) + num(rb.bankPending) +
+                num(rb.payPaid) + num(rb.payInProgress) + num(rb.payPending) + num(Math.max(0, rb.toPay || 0)) +
                 "<td>" + (lb && canDecideFor(x.id) ? '<button type="button" class="button mini" data-carry="' + E(x.id) + '">' + E(t("leave.carryRecord")) + "</button>" : "") + "</td></tr>").join("") +
-            "</tbody></table></div>" + '<p class="info" id="lvCarryResult"></p></div>';
+            "</tbody></table></div>" + '<p class="info" id="lvCarryResult"></p>' + payTrackingHtml(rows) + paymentsHistoryHtml() + "</div>" + PaySheet.panelHtml();
     }
 
     /* ---------- CSV (technician: own requests) ---------- */
@@ -650,13 +752,13 @@ const LeavePage = (() => {
     }
 
     /* Own requests (technician) or every request with the person (admin) */
-    function exportCsv(all) {
+    function exportList(all, format) {
         /* "all" = the requests of one's perimeter (never other people's drafts) */
         const list = all ? teamRequests() : Store.allRequests().filter(r => r.userId === me());
         const head = (all ? [t("admin.col.person")] : []).concat(COLUMN_KEYS.map(k => t(k)), [t("leave.csv.status"), t("leave.csv.days")]);
         const rows = [head].concat(list.map(r => (all ? [r.userName] : []).concat([Utils.dateDmy(r.startDate), Utils.dateDmy(r.endDate), typeLabel(r.type),
             r.comment, t(STATUS_KEYS[r.status] || r.status), workingDays(r)])));
-        Utils.download(Utils.toCsv(rows), t("leave.exportFile") + "_" + Utils.isoLocal(Date.now()) + ".csv", "text/csv;charset=utf-8");
+        if (rows.length > 1) Exports.tableOut(format, { title: t(all ? "nav.team" : "nav.leave") + " — " + t("leave.exportFile").replace(/_/g, " "), head, rows: rows.slice(1), fileBase: t("leave.exportFile") + "_" + Utils.isoLocal(Date.now()) });
         return rows.length - 1;
     }
 
@@ -681,7 +783,7 @@ const LeavePage = (() => {
             UI.fadeIn(table);
         });
         wireRows(zone);
-        zone.querySelector("#lvExportAll").addEventListener("click", () => exportCsv(true));
+        zone.querySelector("#lvExportAll").addEventListener("click", () => UI.askFormat(["pdf", "xlsx"], f => exportList(true, f)));
     }
 
     /* Header and tabs are drawn ONCE (init); data changes and tab clicks only
@@ -742,11 +844,21 @@ const LeavePage = (() => {
             if (res !== true) { q("#lvCarryResult").textContent = t("lv.err." + res); return; }
             render();
         }));
-        if (q("#lvExport")) q("#lvExport").addEventListener("click", () => {
-            const n = exportCsv(false);
+        PaySheet.attach(root, render);
+        root.querySelectorAll("[data-pay]").forEach(b => b.addEventListener("click", () => {
+            const [uid, kind] = b.dataset.pay.split("|");
+            const n = prompt(t("pay.prompt", { name: nameOf(uid), kind: t("pay.kind." + kind, weeks()) }), "");
+            if (n === null) return;
+            const res = Store.addPayment(uid, kind, String(n).replace(",", "."), "");
+            if (res !== true) { q("#lvCarryResult").textContent = t("pay.err." + res); return; }
+            render();
+        }));
+        root.querySelectorAll("[data-unpay]").forEach(b => b.addEventListener("click", () => { if (confirm(t("pay.confirmRemove"))) { Store.removePayment(b.dataset.unpay); render(); } }));
+        if (q("#lvExport")) q("#lvExport").addEventListener("click", () => UI.askFormat(["pdf", "xlsx"], f => {
+            const n = exportList(false, f);
             st.msg = { cls: n ? "success" : "error", text: n ? t("leave.exported", { n }) : t("leave.nothingToExport") };
             render();
-        });
+        }));
         if (q("#lvTemplate")) {
             q("#lvTemplate").addEventListener("click", template);
             const file = q("#lvFile");
@@ -777,5 +889,5 @@ const LeavePage = (() => {
         if (root) layout();
     }
 
-    return { init, render, setTab, getTab: () => st.tab, importCsv, exportCsv, openNewRequest, openDetail, queueInto };
+    return { init, render, boardHtml, yearsHtml, setTab, getTab: () => st.tab, importCsv, exportList, openNewRequest, openDetail, queueInto };
 })();

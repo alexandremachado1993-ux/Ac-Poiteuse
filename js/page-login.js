@@ -25,7 +25,7 @@ const LoginPage = (() => {
         const now = Date.now();
         /* 4.0.1: full navy screen with burgundy curves (mock-up); language at the top right */
         return '<div class="login-lang">' + UI.icon("globe") + '<select class="language-select" id="lgLang" aria-label="' + E(t("app.language")) + '">' +
-            I18n.optionsHtml(I18n.language()) + "</select></div>" +
+            I18n.optionsHtml(I18n.language(), true) + "</select></div>" +
             '<aside class="login-side"><div class="login-brand"><img src="images/app-icon.svg" alt=""><span>' + E(t("app.title")) +
             "<small>" + E(t("app.tagline")) + "</small></span></div>" +
             '<div class="login-time"><div class="login-clock">' + Utils.clock(now) + '</div><div class="login-date">' + UI.icon("calendar") +
@@ -163,7 +163,7 @@ const LoginPage = (() => {
         root.innerHTML = frame('<form class="card" id="lgForm"><h2>' + E(t("login.newPasswordTitle", { name: x.name })) + "</h2>" +
             '<p class="info">' + E(t("login.firstSignInInfo")) + "</p>" +
             "<label>" + E(t("profile.language")) + '<select id="lgLanguage">' + I18n.optionsHtml(language) + "</select></label>" +
-            passwordField("lgPassword", "login.password", "new-password") +
+            UI.usernameField(x.name) + passwordField("lgPassword", "login.password", "new-password") +
             passwordField("lgConfirm", "login.confirm", "new-password") + keypadHtml() +
             '<p class="info">' + E(t("login.rule", { n: Auth.MIN_LENGTH })) + "</p>" +
             '<p class="error" id="lgError"></p>' +
@@ -235,7 +235,7 @@ const LoginPage = (() => {
 
     function renderSignIn(x, usePassword, from) {
         if (!usePassword && QuickUnlock.state(x.id).pin) { renderPin(x); return; }
-        root.innerHTML = frame('<form class="card" id="lgForm">' + pwHead(x) +
+        root.innerHTML = frame('<form class="card" id="lgForm">' + pwHead(x) + UI.usernameField(x.name) +
             passwordField("lgPassword", "login.password", "current-password") +
             '<p class="error" id="lgError"></p>' + keypadHtml() +
             '<div class="actions"><button type="submit" class="button primary wide">' + E(t("login.signIn")) + "</button></div>" + bioButton(x) + fullKeyboardLink() +

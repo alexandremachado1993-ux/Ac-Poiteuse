@@ -79,17 +79,44 @@ const Segments = (() => {
         return list;
     }
 
+    /* 4.8: dayAttribution "start" (like the managers' register) — an entry crossing midnight stays
+       WHOLE on the day it started; nightMethod "register" implies it. */
+    const attributeToStart = () => { const o = Store.org(); return o.dayAttribution === "start" || o.nightMethod === "register"; };
+
     /* Pieces of every entry for a given day. The running entry is cut at `now`. */
     function piecesOfDay(iso, entries, now) {
         const dayStart = Utils.localDate(iso).getTime();
         const dayEnd = Utils.localDate(Utils.addDays(iso, 1)).getTime();
         const result = [];
+        const wholeDay = attributeToStart();
         entries.forEach(e => {
             const end = e.end == null ? now : e.end;
-            if (end <= dayStart || e.start >= dayEnd || end <= e.start) return;
+            if (end <= e.start) return;
+            if (wholeDay) {
+                if (e.start < dayStart || e.start >= dayEnd) return;
+                const night = pieces(e.start, end).reduce((n, p) => n + p.night, 0);
+                result.push({ entry: e, day: iso, start: e.start, end, night });
+                return;
+            }
+            if (end <= dayStart || e.start >= dayEnd) return;
             pieces(Math.max(e.start, dayStart), Math.min(end, dayEnd)).forEach(p => result.push(Object.assign({ entry: e }, p)));
         });
         return result.sort((a, b) => a.start - b.start);
+    }
+
+    /* 4.8: nightMethod "register" — the register's own formula, on the typed start and end of the DAY:
+       night = (start before 06:00 → 06:00 − start) + (end after 21:00 → end − 21:00), with no check of what was
+       really worked. An end typed "0:30" instead of "24:30" (flag registerEnd) counts nothing after 21:00. */
+    function registerNightMs(dayStart, list) {
+        if (!list.length) return 0;
+        const o = Store.org();
+        const first = list.reduce((m, p) => Math.min(m, p.start), Infinity);
+        const typed = list.reduce((m, p) => Math.max(m, Number.isFinite(p.entry.typedEnd) ? p.entry.typedEnd : 0), 0);
+        const last = typed || list.reduce((m, p) => Math.max(m, p.end), 0);   /* the END AS TYPED wins (imported days) */
+        const D = (first - dayStart) / H;
+        let E = (last - dayStart) / H;
+        if (list.some(p => p.entry.registerEnd)) E = E % 24;
+        return ((D < o.nightEnd ? o.nightEnd - D : 0) + (E > o.nightStart ? E - o.nightStart : 0)) * H;
     }
 
     /* Summary of a day (ms). */
@@ -112,6 +139,10 @@ const Segments = (() => {
             const name = e.clientName || I18n.t("common.noClient");
             summary.byClient[name] = (summary.byClient[name] || 0) + duration;
         });
+        if (Store.org().nightMethod === "register") {
+            const homeOnly = summary.pieces.length && summary.pieces.every(p => p.entry.category === "home");
+            if (!homeOnly) summary.nightMs = registerNightMs(Utils.localDate(iso).getTime(), summary.pieces.filter(p => p.entry.category !== "home"));
+        }
         /* home work is counted at most homeWorkHours a day ("7 h maximum") */
         const cap = (Number(Store.org().homeWorkHours) || 0) * H;
         summary.homeMs = Math.min(summary.byCategory.home || 0, cap);

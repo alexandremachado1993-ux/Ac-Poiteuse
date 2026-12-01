@@ -28,13 +28,15 @@ const ReportsPage = (() => {
 
     /* short column titles for the on-screen table (full titles in the tiles and exports) */
     const SHORT_KEYS = ["rep.col.worked", "rep.col.normal", "rep.col.ot25", "rep.col.ot50", "rep.col.result", "rep.col.toPay", "rep.col.timeOff", "rep.col.leaveDays", "rep.col.night", "rep.col.sunday"];
-    const FIELDS = Hours.FIGURES;
+    const FIELDS = Hours.FIGURES.filter(k => k !== "v25" && k !== "v50");
     const ACTIVITIES = ["work", "travel", "meeting", "training", "home"];
 
     /* 4.5: weeks, months and day counts come from the engine (Hours) — one calculation for every screen */
     const { absenceDaysBetween, monthBounds } = Hours;
     const month = (year, m) => Hours.monthFigures(year, m);
     const sum = Hours.sumFigures;
+    /* 25 % / 50 % columns: valued hours (register Resumen), hours worked in brackets */
+    const cellOf = (k, r) => k === "ot25" ? Hours.otText(r.ot25, r.v25) : k === "ot50" ? Hours.otText(r.ot50, r.v50) : fmt(k, r[k]);
     const fmt = (k, v) => (k === "leaveDays" ? Utils.days(v) : Utils.hours(v));
 
     /* Technicians of the viewer's perimeter (sections), active accounts */
@@ -65,7 +67,7 @@ const ReportsPage = (() => {
             const [first] = monthBounds(st.year, st.from), [, last] = monthBounds(st.year, st.to);
             /* 4.5: annual target as at the end of the report, recovery balance (same functions as the dashboard) */
             return { user: Store.user(id), rows, total: sum(rows), absences: absenceDaysBetween(first, last), split: activitySplit(first, last),
-                year: Hours.yearProgress(st.year, last), balance: Hours.recoveryBalance() };
+                year: Hours.yearProgress(st.year, last), balance: Hours.recoveryBalance(), years: Hours.yearBalances() };
         });
     }
 
@@ -132,8 +134,8 @@ const ReportsPage = (() => {
         return '<div class="scroll"><table class="table"><thead><tr><th>' + E(t(d.team ? "admin.col.person" : "rep.month")) + "</th>" +
             SHORT_KEYS.map(k => '<th class="num">' + E(t(k)) + "</th>").join("") + "</tr></thead><tbody>" +
             d.rows.map(r => "<tr><td>" + (d.team ? '<span class="person">' + UI.avatar(r.label, "small") + E(r.label) + "</span>" : E(r.label) + (r.imported ? " " + UI.badge(t(r.imported === "all" ? "week.imported" : "week.importedPart"), "info") : "")) + "</td>" +
-                FIELDS.map(k => '<td class="num' + (k === "result" && r[k] < 0 ? " negative" : "") + '">' + E(fmt(k, r[k])) + "</td>").join("") + "</tr>").join("") +
-            "</tbody><tfoot><tr><td>" + E(t("rep.total")) + "</td>" + FIELDS.map(k => '<td class="num">' + E(fmt(k, d.total[k])) + "</td>").join("") +
+                FIELDS.map(k => '<td class="num' + (k === "result" && r[k] < 0 ? " negative" : "") + '">' + E(cellOf(k, r)) + "</td>").join("") + "</tr>").join("") +
+            "</tbody><tfoot><tr><td>" + E(t("rep.total")) + "</td>" + FIELDS.map(k => '<td class="num">' + E(cellOf(k, d.total)) + "</td>").join("") +
             "</tr></tfoot></table></div>";
     }
 
@@ -241,7 +243,8 @@ const ReportsPage = (() => {
             : { team: false, rows: people[0].rows, total: people[0].total };
         const absences = people.reduce((s, p) => s + p.absences, 0);
         const chosen = selected();
-        const allOn = team && (!st.people || chosen.length === technicians().length);
+        /* 4.8: "whole team" lit only when nobody is picked; a picked technician always shows lit (even when every one is picked) */
+        const allOn = team && !st.people;
         const now = new Date();
         const isMonth = st.year === now.getFullYear() && st.from === now.getMonth() && st.to === now.getMonth();
         const isYear = st.year === now.getFullYear() && st.from === Math.min(yearStart(st.year), now.getMonth()) && st.to === now.getMonth();
@@ -250,7 +253,7 @@ const ReportsPage = (() => {
         root.innerHTML = UI.pageHeader(App.labelOf("reports"), t("rep.subtitle"),
                 '<button type="button" class="button primary" id="rpExport">' + UI.icon("download") + E(t("rx.export")) + "</button>") +
             /* 4.5: where the reading guide of the report is */
-            '<p class="rp-help">' + UI.icon("info") + "<span>" + E(t("rep.help")) + ' <a href="#settings/readReport">' + E(t("rep.helpLink")) + "</a></span></p>" +
+            '<p class="rp-help">' + UI.icon("info") + "<span>" + E(t("rep.help")) + ' <a href="#settings/library">' + E(t("rep.helpLink")) + "</a></span></p>" +
             '<div class="card"><div class="filters">' +
             '<div class="chips rp-quick" role="group" aria-label="' + E(t("rep.quick")) + '">' +
             '<button type="button" class="chip' + (isMonth ? " active" : "") + '" data-period="month" aria-pressed="' + isMonth + '">' + E(t("rep.thisMonth")) + "</button>" +
@@ -262,13 +265,13 @@ const ReportsPage = (() => {
             (team ? '<div style="margin-top:1rem"><span class="muted" style="font-size:.85rem;font-weight:600">' + E(t("rep.chooseTechs")) + "</span>" +
                 '<div class="chips" id="rpWho" role="group" aria-label="' + E(t("rep.chooseTechs")) + '" style="margin:.5rem 0 0">' +
                 '<button type="button" class="chip' + (allOn ? " active" : "") + '" data-who="all" aria-pressed="' + allOn + '">' + E(t("rep.wholeTeam")) + "</button>" +
-                technicians().map(x => { const on = !allOn && chosen.indexOf(x.id) >= 0;
+                technicians().map(x => { const on = !allOn && chosen.indexOf(x.id) >= 0;   /* picked individually */
                     return '<button type="button" class="chip' + (on ? " active" : "") + '" data-who="' + E(x.id) + '" aria-pressed="' + on + '">' + UI.avatar(x.name, "tiny") + E(x.name) + "</button>"; }).join("") +
                 "</div></div>" : "") + "</div>" +
             '<div class="grid cols-5">' +
             UI.kpi(t("rep.normal"), Utils.hours(d.total.normal), "clock", "") +
-            UI.kpi(t("rep.ot25"), Utils.hours(d.total.ot25), "reports", "warning") +
-            UI.kpi(t("rep.ot50"), Utils.hours(d.total.ot50), "reports", "danger") +
+            UI.kpi(t("rep.ot25"), Hours.otHtml(d.total.ot25, d.total.v25), "reports", "warning", "", "", { html: true, cap: t("ot.legend") }) +
+            UI.kpi(t("rep.ot50"), Hours.otHtml(d.total.ot50, d.total.v50), "reports", "danger", "", "", { html: true, cap: t("ot.legend") }) +
             UI.kpi(t("rep.leaveDays"), fmt("leaveDays", d.total.leaveDays), "sun", "success", t("rep.timeOffSub", { value: Utils.hours(d.total.timeOff) })) +
             UI.kpi(t("rep.absences"), Utils.days(absences), "calendar", "", t("rep.absencesSub")) +
             "</div>" +

@@ -21,8 +21,12 @@ const ReportDoc = (() => {
     const t = I18n.t;
     const h = Utils.hours;
     const COLS = ["worked", "normal", "ot25", "ot50", "result", "toPay", "timeOff", "leaveDays", "night", "sunday"];
-    const TITLES = { worked: "rep.worked", normal: "rep.normal", ot25: "rep.ot25", ot50: "rep.ot50", result: "rep.result", toPay: "rep.toPay",
+    /* 4.7.14: Excel keeps two numeric columns per overtime rate (hours worked / hours with the premium) */
+    const XCOLS = ["worked", "normal", "ot25", "v25", "ot50", "v50", "result", "toPay", "timeOff", "leaveDays", "night", "sunday"];
+    const XTITLES = { ot25: "rep.ot25raw", ot50: "rep.ot50raw" };
+    const TITLES = { v25: "rep.v25", v50: "rep.v50", worked: "rep.worked", normal: "rep.normal", ot25: "rep.ot25", ot50: "rep.ot50", result: "rep.result", toPay: "rep.toPay",
         timeOff: "rep.timeOff", leaveDays: "rep.leaveDays", night: "rep.night", sunday: "rep.sunday" };
+    const cellRow = (k, r) => (k === "ot25" ? (r.ot25 ? Hours.otText(r.ot25, r.v25) : "—") : k === "ot50" ? (r.ot50 ? Hours.otText(r.ot50, r.v50) : "—") : cell(k, r[k]));
     const cell = (k, v) => (v ? (k === "leaveDays" ? Utils.days(v) : (k === "result" && v > 0 ? "+" : "") + h(v)) : "—");
     /* mm — fixed heights (CSS below) used to cut the table into pages */
     const ROOM = 150, HEAD = 12, MONTH = 7.6, MONTH_WEEKS = 7.2, WEEK = 5.8, TOTAL = 8.6;
@@ -98,7 +102,7 @@ const ReportDoc = (() => {
     const printed = m => Utils.dateDmy(Utils.isoLocal(m.printedAt)) + " " + Utils.clock(m.printedAt);
 
     function header(m, sub) {
-        return '<header class="top"><div class="brand"><img src="images/logo.png" alt=""><div><b>Auxiliar Conservera</b><span>My Time Keeper — ' + E(t("app.tagline")) + "</span></div></div>" +
+        return '<header class="top"><div class="brand"><img src="' + Brand.LOGO + '" alt=""><div><b>Auxiliar Conservera</b><span>My Time Keeper — ' + E(t("app.tagline")) + "</span></div></div>" +
             '<div class="doc"><span class="kicker">' + E(t("rx.d.kicker") + (sub ? " — " + sub : "")) + "</span><b>" + E(m.period) + '</b><span class="when">' +
             E(t("export.printedOn") + " " + printed(m)) + "</span></div></header>";
     }
@@ -134,8 +138,8 @@ const ReportDoc = (() => {
         const o = Store.org();
         const k = (label, value, cls, sub) => '<div class="kpi ' + (cls || "") + '"><span>' + E(label) + "</span><b>" + E(value) + "</b>" + (sub ? "<small>" + E(sub) + "</small>" : "") + "</div>";
         return '<section class="kpis">' + k(t("rep.worked"), h(total.worked), "main", t("rx.k.all")) + k(t("rep.normal"), h(total.normal)) +
-            k(t("rep.ot25"), h(total.ot25), "warn", t("rx.k.ot25", { from: String(Math.round(o.overtime25From) + 1), to: String(o.overtime50From) })) +
-            k(t("rep.ot50"), h(total.ot50), "accent", t("rx.k.ot50", { from: String(Math.round(o.overtime50From) + 1) })) +
+            k(t("rep.ot25"), Hours.otText(total.ot25, total.v25), "warn", t("rx.k.ot25", { from: String(Math.round(o.overtime25From) + 1), to: String(o.overtime50From) })) +
+            k(t("rep.ot50"), Hours.otText(total.ot50, total.v50), "accent", t("rx.k.ot50", { from: String(Math.round(o.overtime50From) + 1) })) +
             k(t("rep.night"), h(total.night), "", Utils.pad(o.nightStart) + ":00 → " + Utils.pad(o.nightEnd) + ":00") +
             k(t("rep.sunday"), h(total.sunday)) + k(t("rep.leaveDays"), Utils.days(total.leaveDays), "", t("rx.k.days")) + "</section>";
     }
@@ -148,16 +152,25 @@ const ReportDoc = (() => {
             (o.hoursMethod !== "countdown" && o.paidOvertimeFromWeek ? '<p class="note">' + E(t("rx.pay.note", { from: String(o.paidOvertimeFromWeek), to: String(o.paidOvertimeToWeek) })) + "</p>" : "") + "</section>";
     }
 
+    /* 4.9: balance year by year (carried over), with the "remaining 20xx" counters */
+    function yearsPanel(p) {
+        const y = p.years;
+        if (!y || !y.rows.some(r => r.year < y.current)) return "";
+        return '<section class="panel yrs-panel"><h2>' + E(t("yr.title")) + '</h2><table class="mini yrs"><thead><tr><th>' + E(t("yr.year")) + "</th>" + ["yr.c.opening", "yr.c.gained", "yr.c.taken", "yr.c.closing"].map(k => '<th class="n">' + E(t(k)) + "</th>").join("") + "</tr></thead><tbody>" +
+            y.rows.slice().reverse().map(r => "<tr><td>" + r.year + '</td><td class="n">' + E(h(r.opening)) + '</td><td class="n">' + E(h(r.gained)) + '</td><td class="n">' + E(h(r.taken)) + '</td><td class="n"><b>' + E(h(r.closing)) + "</b></td></tr>").join("") +
+            "</tbody></table>" + y.rows.filter(r => r.year < y.current && r.remaining > 1 / 120).map(r => '<p class="note"><b>' + E(t("yr.remaining", { year: r.year, h: h(r.remaining) })) + "</b></p>").join("") + "</section>";
+    }
+
     function recoveryPanel(p) {
         const b = p.balance;
         return '<section class="panel"><h2>' + E(t("rx.rec.title")) + '</h2><div class="duo trio"><div><span>' + E(t("rx.rec.acquired")) + "</span><b>" + E(cell("result", p.total.result)) + "</b><small>" + E(t("rx.rec.resultSub")) + "</small></div>" +
             "<div><span>" + E(t("rep.timeOff")) + "</span><b>" + E(h(p.total.timeOff)) + "</b><small>" + E(t("rx.rec.takenSub")) + "</small></div>" +
-            '<div class="bal"><span>' + E(t("rx.rec.balance")) + "</span><b>" + E(b ? cell("result", b.total) : "—") + "</b><small>" + E(b ? t("rx.rec.balanceSub", { date: Utils.dateDmy(b.upTo) }) : "") + "</small></div></div>" +
+            '<div class="bal"><span>' + E(t("rx.rec.balance")) + "</span><b>" + E(b ? cell("result", b.available) : "—") + "</b><small>" + E(b ? t("rx.rec.balanceSub", { date: Utils.dateDmy(b.upTo) }) : "") + "</small></div></div>" +
             /* 4.5: more than 6 months → two tables side by side (nothing cut) */
             '<div class="minis">' + (p.rows.length > 6 ? [p.rows.slice(0, Math.ceil(p.rows.length / 2)), p.rows.slice(Math.ceil(p.rows.length / 2))] : [p.rows]).map(list =>
                 '<table class="mini"><thead><tr><th>' + E(t("rep.month")) + '</th><th class="n">' + E(t("rep.col.result")) + '</th><th class="n">' + E(t("rep.col.timeOff")) + "</th></tr></thead><tbody>" +
                 list.map(r => "<tr><td>" + E(p.rows.length > 6 ? short(r.month) : cap(r.label)) + '</td><td class="n' + (r.result < 0 ? " neg" : "") + '">' + E(cell("result", r.result)) + '</td><td class="n">' + E(cell("timeOff", r.timeOff)) + "</td></tr>").join("") +
-                "</tbody></table>").join("") + '</div><p class="note">' + E(t("rx.rec.note")) + "</p></section>";
+                "</tbody></table>").join("") + "</div>" + '<p class="note">' + E(t("rx.rec.note")) + "</p></section>";
     }
 
     function chartPanel(p) {
@@ -174,12 +187,12 @@ const ReportDoc = (() => {
         const panels = [m.parts.pay ? payPanel(p) : "", m.parts.recovery ? recoveryPanel(p) : "", m.parts.chart ? chartPanel(p) : ""].filter(Boolean);
         if (!m.parts.summary && !panels.length) return [];
         return [page(m, "", p.user.name, ident(p, m) + (m.parts.summary ? kpis(p.total) : "") +
-            (panels.length ? '<div class="row3" style="grid-template-columns:repeat(' + panels.length + ',1fr)">' + panels.join("") + "</div>" : ""))];
+            (panels.length ? '<div class="row3" style="grid-template-columns:repeat(' + panels.length + ',1fr)">' + panels.join("") + "</div>" : ""))].concat(m.parts.recovery && yearsPanel(p) ? [page(m, "", p.user.name, yearsPanel(p))] : []);
     }
 
     const headRow = first => '<colgroup><col class="c1">' + COLS.map(() => "<col>").join("") + "</colgroup><thead><tr><th>" + E(first) + "</th>" + COLS.map(k => '<th class="n">' + E(t(TITLES[k])) + "</th>").join("") + "</tr></thead>";
-    const figures = r => COLS.map(k => '<td class="n' + (k === "result" && r[k] < 0 ? " neg" : "") + '">' + E(cell(k, r[k])) + "</td>").join("");
-    const totalRow = total => '<tr class="tot"><td>' + E(t("rep.total")) + "</td>" + COLS.map(k => '<td class="n">' + E(cell(k, total[k])) + "</td>").join("") + "</tr>";
+    const figures = r => COLS.map(k => '<td class="n' + (k === "result" && r[k] < 0 ? " neg" : "") + '">' + E(cellRow(k, r)) + "</td>").join("");
+    const totalRow = total => '<tr class="tot"><td>' + E(t("rep.total")) + "</td>" + COLS.map(k => '<td class="n">' + E(cellRow(k, total)) + "</td>").join("") + "</tr>";
 
     /* Groups of rows ({ height, html }) cut into pages, never inside a group */
     function paginate(groups) {
@@ -222,7 +235,7 @@ const ReportDoc = (() => {
     /* Team table only: one line per technician */
     function teamPages(m) {
         const total = {};
-        COLS.forEach(k => { total[k] = m.people.reduce((s, p) => s + p.total[k], 0); });
+        COLS.concat(["v25", "v50"]).forEach(k => { total[k] = m.people.reduce((s, p) => s + p.total[k], 0); });
         const groups = m.people.map((p, i) => ({ height: MONTH, html: '<tr class="' + (i % 2 ? "alt" : "") + '"><td>' + E(p.user.name) + "</td>" + figures(p.total) + "</tr>" }))
             .concat([{ height: TOTAL, html: totalRow(total) }]);
         const band = '<section class="ident"><div class="who"><span class="av">' + m.people.length + '</span><div><span class="kicker">' + E(t("rx.d.team")) + "</span><h1>" + E(m.who) + "</h1><p>" +
@@ -249,11 +262,11 @@ const ReportDoc = (() => {
     }
     function summaryRows(p) {
         const g = p.year;
-        return [[bold(t("rx.p.summary"))]].concat(COLS.map(k => [t(TITLES[k]), num(p.total[k])])).concat([[]])
+        return [[bold(t("rx.p.summary"))]].concat(XCOLS.map(k => [t(XTITLES[k] || TITLES[k]), num(p.total[k])])).concat([[]])
             .concat(g ? [[bold(t("rx.g.title", { year: String(g.year) }))], [t("rx.x.target"), num(g.target)], [t("rx.x.toDate", { date: Utils.dateDmy(g.end) }), num(g.targetToDate)],
                 [t("rx.x.valued"), num(g.valued)], [t("rx.x.worked"), num(g.worked)], [t("rx.x.validated"), num(g.validated)], [t("rx.x.assimilated"), num(g.assimilated)],
                 [t("rx.x.gap"), num(g.gap)], [t("rx.x.remaining"), num(g.remaining)], [t("rx.x.pct"), Math.round(g.pct * 1000) / 10], []] : [])
-            .concat(p.balance ? [[t("rx.rec.balance") + " (" + Utils.dateDmy(p.balance.upTo) + ")", num(p.balance.total)], []] : []);
+            .concat(p.balance ? [[t("rx.rec.balance") + " (" + Utils.dateDmy(p.balance.upTo) + ")", num(p.balance.available)], [t("leave.l.taken"), num(p.balance.taken)], [t("lb.r.requested"), num(p.balance.requested)], [t("lb.r.toValidateOut"), num(p.balance.bankPending)], []] : []);
     }
     function payRows(p) {
         return [[bold(t("rx.pay.title"))], [bold(t("rep.month")), bold(t("rep.toPay"))]].concat(p.rows.map(r => [cap(r.label), num(r.toPay)]))
@@ -265,19 +278,19 @@ const ReportDoc = (() => {
     }
     /* table rows + outline levels (weeks foldable under their month) */
     function tableRows(m, p) {
-        const rows = [[bold(t(m.parts.weeks ? "rx.table.monthWeek" : "rep.month"))].concat(COLS.map(k => ({ v: t(TITLES[k]), bold: true, wrap: true })))], levels = [0];
+        const rows = [[bold(t(m.parts.weeks ? "rx.table.monthWeek" : "rep.month"))].concat(XCOLS.map(k => ({ v: t(XTITLES[k] || TITLES[k]), bold: true, wrap: true })))], levels = [0];
         p.rows.forEach(r => {
             const imp = importLabel(r) ? " · " + importLabel(r) : "";
-            rows.push([m.parts.weeks ? bold(cap(r.label) + imp) : cap(r.label) + imp].concat(COLS.map(k => num(r[k])))); levels.push(0);
+            rows.push([m.parts.weeks ? bold(cap(r.label) + imp) : cap(r.label) + imp].concat(XCOLS.map(k => num(r[k])))); levels.push(0);
             if (m.parts.weeks) r.weeks.forEach(w => {
                 rows.push(["   " + t("sum.weekShort") + w.week + " · " + Utils.dateDmy(w.from).slice(0, 5) + " → " + Utils.dateDmy(w.to).slice(0, 5) + (w.imported && !w.record ? "" : " · " + ValidationPage.statusOf(w.record)[0]) + (w.imported ? " · " + t("week.imported") : "")]
-                    .concat(COLS.map(k => num(w[k])))); levels.push(1);
+                    .concat(XCOLS.map(k => num(w[k])))); levels.push(1);
             });
         });
-        rows.push([bold(t("rep.total"))].concat(COLS.map(k => bold(num(p.total[k]))))); levels.push(0);
+        rows.push([bold(t("rep.total"))].concat(XCOLS.map(k => bold(num(p.total[k]))))); levels.push(0);
         return { rows, levels };
     }
-    const WIDTHS = [34].concat(COLS.map(() => 14));
+    const WIDTHS = [34].concat(XCOLS.map(() => 14));
     const offset = (levels, n) => new Array(n).fill(0).concat(levels);
 
     function workbook(m) {
@@ -285,10 +298,10 @@ const ReportDoc = (() => {
         const several = m.people.length > 1;
         if (m.team || several) {
             const total = {};
-            COLS.forEach(k => { total[k] = m.people.reduce((s, p) => s + p.total[k], 0); });
-            sheets.push({ name: t("nav.team"), widths: WIDTHS, rows: headSheet(m).concat([[bold(t("admin.col.person"))].concat(COLS.map(k => ({ v: t(TITLES[k]), bold: true, wrap: true })))])
-                .concat(m.people.map(p => [p.user.name].concat(COLS.map(k => num(p.total[k])))))
-                .concat([[bold(t("rep.total"))].concat(COLS.map(k => bold(num(total[k]))))]) });
+            COLS.concat(["v25", "v50"]).forEach(k => { total[k] = m.people.reduce((s, p) => s + p.total[k], 0); });
+            sheets.push({ name: t("nav.team"), widths: WIDTHS, rows: headSheet(m).concat([[bold(t("admin.col.person"))].concat(XCOLS.map(k => ({ v: t(XTITLES[k] || TITLES[k]), bold: true, wrap: true })))])
+                .concat(m.people.map(p => [p.user.name].concat(XCOLS.map(k => num(p.total[k])))))
+                .concat([[bold(t("rep.total"))].concat(XCOLS.map(k => bold(num(total[k]))))]) });
         }
         if (!m.team) m.people.forEach(p => {
             const head = headSheet(m, p);

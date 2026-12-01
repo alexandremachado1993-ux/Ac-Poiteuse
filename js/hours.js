@@ -93,7 +93,8 @@ const Hours = (() => {
     const overlap = (a1, b1, a2, b2) => Math.max(0, Math.min(b1, b2) - Math.max(a1, a2));
 
     /* Approved paid leave / time off covering a day ("other" absences: no effect) */
-    const creditedAbsences = iso => Store.absencesOn(iso).filter(a => a.type === "paid_leave" || a.type === "time_off");
+    /* 4.7.11: a family-event day of the convention (no loss of pay) is credited like paid leave, without touching the leave balance */
+    const creditedAbsences = iso => Store.absencesOn(iso).filter(a => a.type === "paid_leave" || a.type === "time_off" || FamilyEvents.isCredited(a));
 
     /* Credited days of a week (2.5): holidays and approved
        leave / time off, each worth dayHours. */
@@ -119,18 +120,34 @@ const Hours = (() => {
             if (!abs.length) continue;
             if (worked > 0) out.workedDays += 1;   /* urgent call-out: the day stays credited (10/11/2026) */
             const share = abs.every(a => a.half === "am" || a.half === "pm") ? 0.5 : 1;   /* 3.0: half day */
-            if (abs.some(a => a.type === "paid_leave")) out.leave += o.dayHours * share; else out.timeOff += o.dayHours * share;
+            if (abs.some(a => a.type === "paid_leave" || a.type === "family_event")) out.leave += o.dayHours * share; else out.timeOff += o.dayHours * share;
             out.days += share;
         }
         out.total = out.holiday + out.leave + out.timeOff;
         return out;
     }
 
+    /* "valued (hours)": the Resumen figure first, the hours worked in brackets */
+    /* 4.7.14: overtime shown as "hours worked -> hours with the premium" (80 h 04 -> 100 h 05); one figure when there is no premium */
+    const otText = (raw, valued) => Math.abs(valued - raw) > 1 / 120 ? Utils.hours(raw) + " \u2192 " + Utils.hours(valued) : Utils.hours(valued);
+    /* same, as HTML (grey before, bold after) for the places that insert raw HTML */
+    const otHtml = (raw, valued) => Math.abs(valued - raw) > 1 / 120
+        ? '<span class="ot"><span class="ot-before">' + Utils.hours(raw) + '</span><span class="ot-arrow">\u2192</span><b>' + Utils.hours(valued) + "</b></span>" : Utils.hours(valued);
+
     /* Overtime counters on the extra hours, by rank of the hour in the week */
     function overtime(total, base) {
         const o = Store.org();
         if (total - base <= 0) return { h25: 0, h50: 0 };
         return { h25: overlap(base, total, o.overtime25From, o.overtime50From), h50: overlap(base, total, o.overtime50From, Infinity) };
+    }
+
+    /* 25 % / 50 % counters EXACTLY as the managers' register (sheet columns V, W, X): on the hours above the goal,
+       the first `band` (4 h) are valued x1.25, the rest x1.5. h25/h50 = hours, v25/v50 = valued hours (Resumen F / G). */
+    function registerOvertime(extra, regGoal, band, rate, in50, worked, base) {
+        if (Store.org().hoursMethod === "countdown") { const l = overtime(worked, base); return { h25: l.h25, h50: l.h50, v25: l.h25 * rate, v50: l.h50 * 1.5 }; }
+        if (extra <= 0) return { h25: 0, h50: 0, v25: 0, v50: 0 };
+        const h25 = in50 ? Math.min(extra, band) : extra, h50 = in50 ? Math.max(0, extra - band) : 0;
+        return { h25, h50, v25: h25 * rate, v50: h50 * 1.5 };
     }
 
     /* Counters of a week. nightPremium = night hours that get the night rate
@@ -203,7 +220,7 @@ const Hours = (() => {
             habitualEarned: Math.max(0, o.habitualOvertimeHours - homeReduction),
             /* countdown: starts at −goal, ends at hours done − goal */
             toRecover: done - goal,
-            overtime: overtime(worked, base),
+            overtime: registerOvertime(extra, regGoal, band, rate, o.overtime50InRecovery, worked, base),
             counters: c,
             premiumNight: c.nightPremium * o.nightRate,
             premiumHoliday: c.holidayWorked * o.holidayRate,
@@ -220,9 +237,9 @@ const Hours = (() => {
        A worked day of approved time off STAYS taken (10/11/2026): the hours worked
        that day are paid on top with the absenceWorkedRate premium. */
     function timeOffTaken(filter) {
-        let days = 0;
+        let days = 0, exact = 0;
         Store.requests()
-            .filter(r => r.status === "approved" && r.type === "time_off")
+            .filter(r => r.type === "time_off" && (filter.open ? Store.isOpenRequest(r) : r.status === "approved"))
             .forEach(r => {
                 const date = Utils.utcDate(r.startDate);
                 const end = Utils.utcDate(r.endDate);
@@ -230,19 +247,20 @@ const Hours = (() => {
                     const iso = date.toISOString().slice(0, 10);
                     /* 2.5: any day Monday → Sunday (39 h ÷ 7); not a holiday, not a day
                        already credited as paid leave (same rule as weekCredits) */
-                    const leaveSameDay = Store.absencesOn(iso).some(a => a.type === "paid_leave");
+                    const leaveSameDay = Store.absencesOn(iso).some(a => a.type === "paid_leave" || FamilyEvents.isCredited(a));
                     const weekendOff = Store.org().creditWeekdaysOnly && (date.getUTCDay() === 0 || date.getUTCDay() === 6);
                     if (!Holidays.isHoliday(date) && !leaveSameDay && !weekendOff) {
                         const match = (filter.year === undefined || date.getUTCFullYear() === filter.year) &&
                             (filter.month === undefined || date.getUTCMonth() === filter.month) &&
-                            (filter.upTo === undefined || iso <= filter.upTo) &&
+                            (filter.upTo === undefined || iso <= filter.upTo) && (filter.after === undefined || iso > filter.after) &&
                             (filter.from === undefined || iso >= filter.from) && (filter.to === undefined || iso <= filter.to);   /* 4.4: one week of a report */
-                        if (match) days += r.startDate === r.endDate && (r.half === "am" || r.half === "pm") ? 0.5 : 1;
+                        if (match && r.hours > 0) exact += r.hours;   /* 4.9.1: imported in hours (register column) */
+                        else if (match) days += r.startDate === r.endDate && (r.half === "am" || r.half === "pm") ? 0.5 : 1;
                     }
                     date.setUTCDate(date.getUTCDate() + 1);
                 }
             });
-        return days * Store.org().dayHours;
+        return days * Store.org().dayHours + exact;
     }
 
     /* Last Sunday before today ("YYYY-MM-DD"): end of the last completed week */
@@ -267,17 +285,19 @@ const Hours = (() => {
     function recoveryBalance() {
         const upTo = lastCompletedSunday();
         const registerMethod = Store.org().hoursMethod !== "countdown";
-        let bank = 0, premiums = 0, premiumNight = 0, premiumHoliday = 0, premiumAbsence = 0, toPay = 0, sundayPremium = 0, valued = 0;
+        let paidOT = { h25: 0, h50: 0 }, payReady = 0, payPending = 0, bankPending = 0, bank = 0, premiums = 0, premiumNight = 0, premiumHoliday = 0, premiumAbsence = 0, toPay = 0, sundayPremium = 0, valued = 0;
         let current = null;
-        const totals = { sunday: 0, holidayWorked: 0, absenceWorked: 0, night: 0, nightPremium: 0, h25: 0, h50: 0 };
+        const entriesAll = Store.entries();
+        const totals = { sunday: 0, holidayWorked: 0, absenceWorked: 0, night: 0, nightPremium: 0, h25: 0, h50: 0, v25: 0, v50: 0 };
         forEachWeek((w, sheet) => {
             const s = weekSummary(sheet);
             if (isoDayOf(w.year, w.week, 6) <= upTo) {
                 if (registerMethod) {
                     const v = s.register.valued + s.register.premiumsAfter;
                     valued += v;
-                    if (s.register.paid) toPay += v; else bank += v;
-                    toPay += s.register.absencePay;   /* urgent hours during leave / time off: paid + 50 % */
+                    const ready = Math.abs(v) < 1e-9 || weekReady(w, entriesAll);
+                    if (s.register.paid) { toPay += v; if (ready) payReady += v; else payPending += v; paidOT.h25 += s.overtime.h25; paidOT.h50 += s.overtime.h50; }
+                    else { bank += v; if (!ready) bankPending += v; }
                     sundayPremium += s.register.sundayPremium;
                 } else bank += s.toRecover;
                 premiums += s.premiums;
@@ -287,16 +307,103 @@ const Hours = (() => {
                 ["sunday", "holidayWorked", "absenceWorked", "night", "nightPremium"].forEach(k => { totals[k] += s.counters[k]; });
                 totals.h25 += s.overtime.h25;
                 totals.h50 += s.overtime.h50;
+                totals.v25 += s.overtime.v25;
+                totals.v50 += s.overtime.v50;
             } else if (!current || w.year * 100 + w.week > current.year * 100 + current.week) {
                 current = { year: w.year, week: w.week, worked: s.worked, done: s.done, goal: s.goal, toRecover: s.toRecover };
             }
         });
         const taken = timeOffTaken({ upTo });
         const balance = bank - taken;
+        /* 4.9: what can really be taken now = validated weeks − taken − time off asked (not decided yet) or planned after the last Sunday */
+        const requested = timeOffTaken({ open: true }) + timeOffTaken({ after: upTo });
+        const paidNow = Store.paidTotals().campaign || 0;
+        const payInProgress = Math.max(0, payReady - paidNow), payPaid = Math.min(paidNow, Math.max(0, payReady));
         /* register method (3.0): premiums are already inside the valued weeks → total = balance;
            countdown method (2.9.1): raw balance + night 25 % + holiday 50 % (+ leave worked 50 %) */
         return { method: registerMethod ? "register" : "countdown", bank, taken, balance, premiums, premiumNight, premiumHoliday, premiumAbsence,
-            total: registerMethod ? balance : balance + premiums, toPay, valued, sundayPremium, counters: totals, current, upTo };
+            total: registerMethod ? balance : balance + premiums, toPay, valued, sundayPremium, paidOvertime: paidOT, payReady, payPending, payInProgress, payPaid,
+            bankPending, requested, available: registerMethod ? bank - bankPending - taken - requested : balance + premiums, paid: Store.paidTotals(), counters: totals, current, upTo };
+    }
+
+    /* 4.9: balance YEAR BY YEAR with carry-over (option D): what the weeks of the year gave to recover, what was taken in it,
+       and what is left at its end ("closing"), which is carried to the next year. "remaining" = the part of that closing balance
+       still to be recovered today: time off taken later consumes the oldest balance first. Same figures as recoveryBalance(). */
+    function yearBalances() {
+        const upTo = lastCompletedSunday(), entriesAll = Store.entries(), registerMethod = Store.org().hoursMethod !== "countdown";
+        const current = Number(upTo.slice(0, 4)), by = {};
+        const row = y => by[y] || (by[y] = { year: y, worked: 0, gained: 0, toPay: 0, taken: 0 });
+        forEachWeek((w, sheet) => {
+            if (isoDayOf(w.year, w.week, 6) > upTo) return;
+            const s = weekSummary(sheet), r = row(w.year);
+            r.worked += s.worked;
+            if (!registerMethod) { r.gained += s.toRecover; return; }
+            const v = s.register.valued + s.register.premiumsAfter;
+            if (s.register.paid) r.toPay += v;
+            else if (Math.abs(v) < 1e-9 || weekReady(w, entriesAll)) r.gained += v;
+        });
+        Store.requests().filter(r => r.type === "time_off" && r.status === "approved").forEach(r => {
+            [r.startDate, r.endDate].forEach(iso => { if (Number(iso.slice(0, 4)) <= current) row(Number(iso.slice(0, 4))); });
+        });
+        const rows = Object.keys(by).map(Number).sort((a, b) => a - b).map(y => by[y]);
+        let carry = 0;
+        rows.forEach(r => {
+            r.taken = timeOffTaken({ year: r.year, upTo });
+            r.opening = carry;
+            r.closing = carry + r.gained - r.taken;
+            carry = r.closing;
+        });
+        rows.forEach(r => {
+            const after = rows.filter(x => x.year > r.year).reduce((n, x) => n + x.taken, 0);
+            r.remaining = r.year < current ? Math.max(0, r.closing - after) : 0;
+        });
+        return { rows, current, upTo };
+    }
+
+    /* The "remaining 20xx" counters, told (once per amount) to the person and to the managers who decide on his leave */
+    function notifyCarryOver() {
+        const id = Store.profile().id;   /* the person whose hours are shown (an import is made by a manager on someone's file) */
+        yearBalances().rows.filter(r => r.year < Number(lastCompletedSunday().slice(0, 4)) && r.remaining > 1 / 120)
+            .forEach(r => Store.noticeCarryOver(id, r.year, r.remaining));
+    }
+
+    /* 4.9: a week is VALIDATED once locked (sent → team lead → quality / director); hours imported from the register count as validated */
+    function weekReady(w, entries) {
+        const rec = Store.weekValidation(null, w.year, w.week);
+        if (rec && rec.status === "locked") return true;
+        const t0 = Utils.localDate(isoDayOf(w.year, w.week, 0)).getTime(), t1 = Utils.localDate(Utils.addDays(isoDayOf(w.year, w.week, 6), 1)).getTime();
+        return entries.some(x => x.imported && x.start >= t0 && x.start < t1);
+    }
+
+    /* 4.8: detail of the hours DUE (paid weeks of the campaign + Sundays), week by week, for the payment sheet.
+       Gross hours, then each premium on its own; the total of every row is in "valued" hours, like recoveryBalance().toPay. */
+    function payDetail() {
+        const upTo = lastCompletedSunday(), o = Store.org(), entries = Store.entries();
+        const band = Math.max(0, o.overtime50From - o.overtime25From), rate = 1 + (Number(o.overtimeRecoveryRate) || 0);
+        const rows = [], tot = { gross: 0, p25: 0, p50: 0, prem: 0, sunday: 0, campaign: 0 }, pending = { campaign: 0, sunday: 0, weeks: 0 };
+        let sundayOut = 0;
+        forEachWeek((w, sheet) => {
+            if (isoDayOf(w.year, w.week, 6) > upTo) return;
+            const g = weekSummary(sheet).register;
+            if (!g.paid) { sundayOut += g.sundayPremium; return; }   /* outside S23–S40: hours to RECOVER, never on the sheet (Sundays aside, see sundayOut) */
+            const from = isoDayOf(w.year, w.week, 0), to = isoDayOf(w.year, w.week, 6);
+            const r = { year: w.year, week: w.week, from, to, paid: true, gross: 0, p25: 0, p50: 0, prem: g.premiumsAfter, sunday: g.sundayPremium }, e = g.extra;
+            if (e > 0) { const h25 = o.overtime50InRecovery ? Math.min(e, band) : e, h50 = o.overtime50InRecovery ? Math.max(0, e - band) : 0;
+                r.gross = e; r.p25 = h25 * (rate - 1); r.p50 = h50 * 0.5; }
+            else if (o.negativeWeeks === "carry") r.gross = e;
+            r.campaign = r.gross + r.p25 + r.p50 + r.prem;
+            if (Math.abs(r.campaign) < 1e-9 && Math.abs(r.sunday) < 1e-9) return;
+            /* 4.9: a paid week is payable once LOCKED (technician sent → team lead validated → quality / director locked);
+               hours imported from the managers' register are already validated */
+            const rec = Store.weekValidation(null, w.year, w.week);
+            r.status = rec ? rec.status : "";
+            r.ready = weekReady(w, entries);
+            rows.push(r);
+            if (!r.ready) { pending.campaign += r.campaign; pending.sunday += r.sunday; pending.weeks++; return; }
+            ["gross", "p25", "p50", "prem", "sunday", "campaign"].forEach(k => { tot[k] += r[k]; });
+        });
+        tot.sunday += sundayOut;
+        return { rows, totals: tot, pending, sundayOut, upTo };
     }
 
     /* Counted night hours over the last 12 rolling months (art. 108). */
@@ -334,7 +441,7 @@ const Hours = (() => {
     /* ---------------- 4.5: figures of a week / a month (Reports, dashboards, exports) ----------------
        One calculation for every screen (moved from page-reports.js, unchanged):
        weeks attached to the month by their Thursday; leave and time off by calendar month. */
-    const FIGURES = ["worked", "normal", "ot25", "ot50", "result", "toPay", "timeOff", "leaveDays", "night", "sunday"];
+    const FIGURES = ["worked", "normal", "ot25", "ot50", "v25", "v50", "result", "toPay", "timeOff", "leaveDays", "night", "sunday"];
 
     /* Paid leave days taken between two dates (same rule as leave.js) */
     function leaveDaysBetween(fromIso, toIso) {
@@ -356,7 +463,7 @@ const Hours = (() => {
         let n = 0;
         for (let iso = fromIso; iso <= toIso; iso = Utils.addDays(iso, 1)) {
             if (!Leave.countsOn(iso)) continue;
-            const other = Store.absencesOn(iso).filter(a => a.type !== "paid_leave" && a.type !== "time_off");
+            const other = Store.absencesOn(iso).filter(a => a.type !== "paid_leave" && a.type !== "time_off" && !FamilyEvents.isCredited(a));
             if (other.length) n += other.every(a => a.startDate === a.endDate && (a.half === "am" || a.half === "pm")) ? 0.5 : 1;
         }
         return n;
@@ -369,7 +476,7 @@ const Hours = (() => {
     function weekFigures(year, m, w, entries, settings, now, register) {
         const r = empty();
         const s = weekSummary(Segments.weekSheet(w.year, w.week, entries, settings, now));
-        r.worked = s.worked; r.ot25 = s.overtime.h25; r.ot50 = s.overtime.h50;
+        r.worked = s.worked; r.ot25 = s.overtime.h25; r.ot50 = s.overtime.h50; r.v25 = s.overtime.v25; r.v50 = s.overtime.v50;
         r.night = s.counters.night; r.sunday = s.counters.sunday;
         if (!s.empty && s.complete) {
             /* 3.0 (register "OK"): banked value, or PAID for the summer weeks; urgent hours during leave always paid */
@@ -377,7 +484,6 @@ const Hours = (() => {
             else {
                 const v = s.register.valued + s.register.premiumsAfter;
                 if (s.register.paid) r.toPay += v; else r.result += v;
-                r.toPay += s.register.absencePay;
             }
         }
         r.normal = r.worked - r.ot25 - r.ot50;
@@ -510,7 +616,7 @@ const Hours = (() => {
         MONTHLY_REFERENCE, DAYS, NIGHT_YEARLY_H, NIGHT_HABITUAL_H, NIGHT_HABITUAL_TIMES,
         mondayOf, isoWeek, monthOfWeek, isoDayOf,
         dayTotal, sheetTotal, sundayTotal, nightTotal,
-        weekCredits, overtime, counters, weekSummary, timeOffTaken, lastCompletedSunday, recoveryBalance,
+        weekCredits, overtime, counters, weekSummary, timeOffTaken, lastCompletedSunday, recoveryBalance, yearBalances, notifyCarryOver, otText, otHtml, payDetail,
         nightLast12Months, weeksOfMonth,
         FIGURES, monthBounds, defaultContract, contractsOf, contractOn, monthlyHours, targetBetween, hoursBetween, yearProgress, weekFigures, monthFigures, sumFigures, leaveDaysBetween, absenceDaysBetween};
 })();

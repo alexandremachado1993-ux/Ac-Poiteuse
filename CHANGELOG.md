@@ -3,6 +3,173 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.17 — Documents library: preview panel on computer, easy phone use (01/12/2026)
+
+- Computer (>= 900 px): list on the left, **preview panel** on the right (document content, "generated on demand", landscape box, Download / Print, or "Open the screen"). One click on a row selects it.
+- Phone/tablet: the list has one tap target per row (no small buttons). A tap opens an **action sheet** from the bottom (Show, Download, Print / landscape switch / Export / Open the screen); **Show** opens the document full screen with Download and Print fixed at the bottom and a "< Library" back button. Family chips scroll sideways; all targets are at least 44 px. Settings group label shortened to "Library" so it is no longer cut. Cache acp-v83.
+
+## 4.7.16 — Documents library replaces the Help group (01/12/2026)
+
+- Settings > **Documents library** (all profiles) replaces Help (reference document, reading guide, special leave). One list of the documents that really exist for the profile's rights, with search, family filters, type badges, and Show / Download / Print, the leave-request export (asks PDF or Excel) or "Open the screen" for the others. Nothing is stored: documents are generated on demand. Old addresses #settings/reference, readReport, familyLeave redirect to it. Cache acp-v82.
+
+## 4.7.15 — Overtime "before → after" on the Reports tiles (01/12/2026)
+
+- The two overtime tiles of the Reports page (the white cards with the icon) were still plain text; they now show the grey "before", the arrow and the bold "after", with the legend "before premium → with premium" under the title, on one line (`UI.kpi` accepts trusted HTML and a legend). Cache acp-v81.
+
+## 4.7.14 — Overtime "worked → with premium" + format asked on every export (01/12/2026)
+
+- **Overtime shown as hours worked → hours with the premium** (80 h 04 → 100 h 05) everywhere (dashboard tiles and month recap, time sheet, weeks, reports, PDF). Grey before, bold after on the screens; one figure when there is no premium. Tiles carry the legend "before premium → with premium".
+- **Excel keeps numbers**: two numeric columns per rate ("without premium" / "with premium") in the report workbook, two lines in the time-sheet export.
+- **Every export button asks the format after the click** (new `UI.askFormat`): My requests and team requests (PDF / Excel), payment sheet (PDF / Excel / CSV), audit trail (PDF / Excel / CSV / JSON). The time-sheet "Save as" list and the report export window already asked. Backups (JSON, needed to restore) and import templates are not exports of a document and are unchanged.
+- The printed payment sheet now carries the company header and logo (it opened a pop-up without them) and prints through the shared frame.
+- Tests: format, chooser, Excel. Cache acp-v80.
+
+## 4.7.13 — Company logo on every document (01/12/2026)
+
+- **Professional header on everything that is printed or saved**: logo + company name + "printed on" date (new `js/brand.js`). Applies to the printed / PDF and downloaded HTML documents (time sheet export, reference document, special-leave document, time report) and to the Excel files (logo picture at the top of every sheet; the rows below are shifted by three).
+- The logo is embedded in the file (120 px), so a downloaded HTML shows it offline (the time report used to point to `images/logo.png`, which a saved copy could not find).
+- CSV and JSON files (data, backups) have no header by nature.
+- Tests: header and logo checked on the three HTML documents and the report. Cache acp-v79.
+
+## 4.7.12 — Legal minimums + "Special leave" document (01/12/2026)
+
+- **Three durations corrected** (found while writing the document): the Labour Code (L3142-4, public order; laws 2023-622 and 2026-492) gives more than the convention for the death of a child and the announcement of a child's disability / cancer / chronic illness. Legal working days converted to Monday-Friday days: death of a child 25 or over **10** (was 5), death of a child under 25 **12** (was 7), announcement **9** (was 2). Date of entry into force of the law of 12/06/2026 still to be confirmed with HR.
+- **New document "Special leave"** (Settings > Help > Special leave), visible to every profile: principles, how it works in the app, and a 14-row table (Reason / Number of days / Exception / Reference article). Show, download (HTML) and print / PDF; "Print in landscape" box ticked by default. The days of the table are read from the rules table, so the document can never differ from what the app applies.
+- Tests updated (days, help sub-tabs, document). Cache acp-v78.
+
+## 4.7.11 — Family-event leave of the metallurgy convention (02/12/2026)
+
+- **New request type "Family event"** with the 13 events of art. 90 of the convention (IDCC 3248: marriage / PACS, birth, adoption, deaths, mourning, announcement of a child's illness...) and the sick-child leave of art. 92.3 (3 or 5 days a year). The table is fixed in `js/family-events.js` (not editable from the screens).
+- **Days counted Monday to Friday, public holidays excluded** ("one week" = 5 days). The end date is proposed from the start date; the days can be split over several requests of the same event (the technician continues "the event of dd/mm"); the total can never exceed the convention's days.
+- **Credited like paid leave, without touching the leave balance**: each approved day is worth the day's hours (week stays at 39 h), no day is taken from the paid-leave balance, no hours to recover. The sick-child leave is NOT credited (half pay after one year of service: payroll).
+- **Managers choose the events** that technicians may request (Settings > "Family-event leave", one tick per event, all open by default). No notice period for these requests. Validation through the usual circuit (team lead opinion, then manager).
+- Tests: new `tests/family-events.js` (30 checks), form checked in `tests/ui.js`, `tests/forgot-clock.js` no longer depends on the real date. Cache acp-v77.
+
+## 4.7.10 — Travel read in the managers' notation (30/11/2026)
+
+- **Travel columns "Heures d'Aller / de Retour"**: the whole part is hours, the fraction is read with the managers' table (0.1 = 10 min, 0.15 = 15, 0.2 = 20, 0.25 = 15, 0.5 = 30, 0.6 = 60, 0.65 = 39, 0.75 = 45); before, 0.2 was read as 12 min.
+- **Work = "Total des heures" − travel**: the day's total stays exactly the register's (146 days of Alexandre 2026 = 77 458 min, same as Excel), only the work/travel split changes (30/11: 40 min of travel + 7 h 20 of work = 8 h 00, as Jibble).
+- **Re-import**: days imported with the old split are detected by the preview ("to replace") and corrected. Cache acp-v76.
+
+## 4.7.9 — Import identical to the managers' Excel register (26/11/2026)
+
+Delivered as "4.7.8_excel-corriger" (separate from the 4.7.8 package). Checked on the real file
+(2026_Registres_Heures_4.xlsx): with the two options below, Alexandre (285.431 h), Damien 2026 (235.963 h) and Damien
+2025 (237.025 h) give exactly the register's valued hours, and the same campaign weeks 23-40.
+
+- **Re-import corrects a recovery imported by an older version** (cache acp-v75): a day imported as a whole day (7.8 h) while the register holds 0.1 h was not seen as a change, so the preview said "nothing to import" and the button stayed disabled. The preview now lists these days ("26/11 : 7 h 48 → 0 h 06"), the import is enabled, and it replaces them. Tested with an old-style state (4.9.2).
+- **25 % / 50 % counters identical to the register** (Resumen "(H) avec Revalo >39" and ">43H"): on the hours above the goal, the first 4 h are valued x1.25 and the rest x1.5, week by week (the app used a legal rank split that differed: Alexandre 2026 66 h 04 / 98 h 36 against 80 h 04 / 126 h 02). Screens, PDF and Excel summary now show the VALUED hours (Resumen figure) with the hours worked in brackets, e.g. "100 h 05 (80 h 04)". Total and pay are unchanged. Checked week by week against the file (Damien 2025/2026 exact; Alexandre 15 s from the register's rounded cell, week 48).
+- **Display-only alert before an Excel import**: recoveries smaller than one day are listed with their h:mm reading ("26/11 : 0,1 h = 0 h 06"). Nothing is modified or blocked.
+- **Register import: recovery column in hours** (cache acp-v74): the column "Heures Jours Récupération" holds HOURS (7.8 = one day, 0.1 = six minutes). The import took any value as a full day (26/11: 0.1 h became 7.8 h, "to recover" 86 h 04 instead of the register's 93 h 57). The request now keeps the exact hours (`hours`), counted by `Hours.timeOffTaken` and shown as a fraction of a day.
+- **Forgotten clocking, option B** (cache acp-v74): the technician (or his team lead for him) proposes the real hours of an empty day, with a reason, from "Report an error". Nothing counts until the team lead or a manager accepts (manual correction, reason and author kept); a refusal needs a comment. A day that already has clockings is never doubled (error report instead).
+- **Unlock of a locked week asked by the technician** (cache acp-v74): with a mandatory reason; quality / director decide as before. Unanswered after `unlockEscalationDays` (5, editable in the team rules) the team lead is told once and may take over (reopen the week with a comment). The technician then proposes his hours (reason required) and sends the week again.
+- **Totals on "My hours"** (cache acp-v74): a "My totals: to recover and to be paid" strip above the weeks (same figures as the Leave page), with a link to the detail.
+- **Balance year by year, carried over (option D)** (cache acp-v74): `Hours.yearBalances()` gives, per year, hours done, gained to recover, taken, opening carry-over and balance at year end; the balance of each year is carried to the next. A "Remaining 20xx" counter per closed year goes down as recoveries are taken (oldest first). Shown on "My hours" and Leave, in each technician's file (Team) and in the exported PDF. The person and the managers who decide on his leave are notified (once per amount) after an import and at sign-in.
+- **First sign-in** (cache acp-v74): the 7 slides are replaced by a welcome card, then a guided tour that lights up the real menu tab by tab (only the tabs of the person's role), then the accesses sheet. A "To get started" card on the home page ticks itself as pages are opened (can be hidden; the tour can be replayed from it or from Settings).
+- **Same figures on every page tied to Leave** (cache acp-v70): the manager "Balances" table now shows, per technician, paid leave, then outside campaign (available / taken / requested / to validate) and campaign (paid / in payment / to validate / total) from the same `recoveryBalance()` fields as the personal board; Team file and technician dashboard tiles use the same available/taken/to-pay figures; report export adds taken / requested / to validate.
+- **Faithful copy of the Excel register ("mirror")** (cache acp-v73): the whole-workbook import (Team page and hours sheet) now first copies the FOUR allowed sheets (2025 - Damien OK, 2026 - Damien OK, 2026 - Alexandre OK, Resumen — exact names, others ignored, import blocked if one is missing) cell by cell into IndexedDB, outside the 5 MB of the main data: value as written (numbers stay the file's text, no rounding), formula, style/format, empty cells, zeros. The copy is written, READ BACK and compared with the file on every cell (+ an independent count made on the raw XML); only a 100 % conform copy is promoted (one transaction, previous copy kept once) and only then the clockings are imported. Re-import of the same file is detected (hash), a different file asks before replacing. Conformity report on screen, read-only viewer of the stored sheets, CSV of the 20 formulas containing #REF! (kept and reported, never corrected). New `tests/mirror.js` (30 checks on the real file). The single-tab import keeps its previous behaviour.
+- **Excel import, validated weeks** (cache acp-v72): the same confirmation box now also covers weeks already locked whose hours were imported with older rules (they stayed untouched and kept the old figures): once confirmed they are recomputed from the register; without confirmation they stay as they are. Two tests added.
+- **Excel import: duplicates asked and removed, then a success summary** (cache acp-v71): when the register covers days where the person also has own clockings (before: they added up with the register, e.g. +60 h valued outside the campaign), the preview lists the weeks concerned (those already sent/validated apart) and asks, with a ticked box, to count them from the Excel (common reference) and delete the duplicates, validated weeks included. After the import a success message sums up days, entries, absences, replaced days and duplicates deleted (new column in the multi-technician result). Checked on the real backup: 13 duplicate clockings → 121.54 h / 90.34 h available, equal to the register.
+- **New defaults** (rulesVersion 32; a value changed by a manager is kept): hours above the 43rd valued × 1.5, a paid
+  leave day lowers the week goal, overtime paid from week 23 to week 40.
+- **Import**: hidden sheets are ignored; column "Heures jours fériés et congés" (a day that is not a public holiday
+  becomes an approved paid leave, half a day below 6 h); a "Total des heures" typed by hand wins over the sum of its
+  parts (the lunch is not deducted twice, row flagged "to check"); on a travel day without work the lunch goes in the
+  middle of the travel; the end as typed in the register is kept (24:30 or 0:30).
+- **Whole-workbook import** (button "Import the Excel register" on the Team page, and Import on an hours sheet; new right
+  `timeclock.import` for the team lead, the quality manager and the director): every tab goes to the account of the
+  person named in the tab ("2026 - Alexandre OK" → Alexandre; "2025 - Damien OK" and "2026 - Damien OK" → Damien). One
+  pre-validation table (person, days, hours, leave, to check, duplicates), one button, nothing written before. A tab with no
+  recognised name is listed and ignored. The importing manager's own account receives nothing.
+- **New rules** (Settings → Registre): "Work after midnight" (cut at midnight, or all on the start day like the Excel)
+  and "Night hours calculation" (really worked, or the register's formula on the typed start and end of the day, which
+  reproduces its under-count when an end is typed 0:30).
+- **Rest alerts** (Settings → Repos et durée maximale): less than 11 h between two days, no 35 h weekly rest, more than
+  48 h in a week. Once each, to the technician, the team lead, quality and the director (internal notifications).
+- **Re-import** replaces the days of an earlier register import recalculated with the current rules (no overlap, no
+  duplicate); identical days are left alone. The result is a table per person (period of the file, days added /
+  replaced / already there, hours, leave, to check) instead of one long sentence; the period shown is the whole period
+  of the file (e.g. Alexandre from 04/05), not only the days newly added.
+- The re-import also removes what an earlier import left in the period of the file and the file no longer holds (other
+  days, old leave / time off), announced in the pre-validation; the period shown starts at the first real day (04/05).
+- **Payment tracking** of the due hours (Sundays, campaign S23-40): the new right `hours.payment.manage` (director only)
+  records "paid X h" per person and category (button "+ Dimanches" / "+ Campagne" in the balances table, Leave page).
+  Everybody who sees the person gets a visual line per category: bar green = settled, orange = "N h left to pay",
+  "paid X of Y"; only the director sees and can cancel the list of payments. The technician is notified of each payment.
+- **Gross hourly rate on the contract line** (Team → profile → Profile → Contract): a "Gross hourly rate (€)" column, dated
+  like the contract (a rate per line, so a raise follows the contract); visible and editable by the director only (stored
+  apart, never in the user list). A person without a dated line gets one single rate field.
+- **Payment sheet** (Leave page → Balances, director): computed on every opening from those rates — nothing to type:
+  week by week the gross hours then each premium in its own column (+25 %, +50 %, night / holiday, Sundays), total due, already paid, left, in hours and in euros (each week at the rate in force at its end). Print, CSV
+  export, "Mark as paid" (one payment per person and category, euros included, technicians notified). Total checked equal
+  to the Leave page's "to pay" (163.89 h of campaign for Alexandre = register 164 h).
+- **Register rules by default**: "Work after midnight" = whole on the start day and "Night hours" = register formula are now the
+  defaults (rules version 33; only the old defaults move, a choice made by a manager stays). Checked on the register: the three
+  tabs (Alexandre, Damien 2025, Damien 2026) equal the Excel week by week, campaign and out-of-campaign.
+- **"How to read the time report"** rewritten: paid weeks S23–S40 only, Sundays paid all year, work during leave not added,
+  recovery = weeks outside the campaign, night rule of the register, new entry "Hourly rate and payment". The report line
+  "Urgent work during leave" no longer says "paid + 50 %".
+- **Validation of the paid weeks**: a campaign week (S23–S40) is payable only once LOCKED (technician sent → team lead validated →
+  quality / director locked); hours imported from the register count as validated. The payment sheet lists the other weeks
+  "To validate" with the missing step, outside the amounts, the CSV (new "Status" column) and "Mark as paid". Explained in
+  "How to read the time report" (new entry) and in the first sign-in slide.
+- **Reference document** ("Rules applied" + "Examples") rewritten for the register rules: campaign paid / outside recovered,
+  Sundays paid all year, work during leave not counted, validation, night rule; exactly 5 examples (45 h outside and inside the
+  campaign, Sunday, night 21:00 → 01:00, week not locked yet). Sources now name the register 4.
+- **Leave page redesigned (personal board)**: 4 key figures (paid leave, to recover outside the campaign, to pay on the campaign, payment
+  in progress), then two cards side by side: "outside the campaign" (earned − taken − asked / planned − weeks still to validate =
+  available) and "campaign" (paid / in payment = validated, not paid / to validate), Sundays below, calculation detail folded.
+  New engine fields in `recoveryBalance()`: `available`, `requested`, `bankPending`, `payPaid`, `payInProgress`, `payPending`.
+  The dashboard, the team page, the report (screen and Excel) now show the same "available" figure.
+- **Leave page, audit of a screenshot**: the card "Overtime (payroll)" added every week of the year (198 h) although only S23–S40 is
+  paid → renamed "Overtime (whole year)" with two lines "of which campaign (paid)" / "of which outside the campaign (to recover)";
+  "To be paid (summer period)" → "To be paid (campaign S23–S40)" (weeks from the organisation's rules).
+- **First sign-in presentation**: new slide "Hours to pay and to recover" (8 steps), the Leave slide mentions the twin counter.
+- **Fix, payment sheet**: only the weeks S23–S40 are paid; the weeks before S23 and after S40 stay hours to RECOVER and are
+  never listed. Sundays outside the campaign are one separate line (register "Dimanches payés"). "Work during leave" is no
+  longer added to the amount to pay (not in the register); the Leave page's "to pay" now equals the register (135.5 h).
+- **Contract documents** (same section): PDF / PNG / JPEG, 1 MB each, 3 MB in all, added and deleted by the managers of
+  accounts, read by the person himself; each content has its own storage key (a full storage cannot damage the main data);
+  NOT part of the backups.
+- **Twin counter** "Paid leave = x days | Hours to recover = x h" replaces the two tiles of the dashboard (week · twin
+  counter · overtime) and heads the Leave page balances.
+- Fix (audit): the "paid / left" bars were in a table column that pushed "To pay" off the screen — now cards under the
+  balances; payment sheet fits the page (short dates, week/year, wrapped headers); Reports: a technician picked
+  individually now always shows lit (picking the second one used to light "Whole team" and unlight both).
+- Fix: the paid totals of a person looked at by a manager are read from that person's account.
+- Tests: tests/excel-4-8.js (57 checks) + the dashboard and profile checks of tests/ui.js; register.js follows its old file with the old defaults set explicitly.
+
+## 4.7.8 — Corrections of the review on the phone (26/11/2026)
+
+Review made on screenshots of the installed app (dark mode, Android). 4.7.7 and 4.7.8 are delivered together.
+
+- **Keypad in dark mode**: light keys on the dark card (they were invisible).
+- **Password step on a phone**: smaller title and avatar (the title no longer wraps).
+- **Language selector**: on a phone the closed selector shows only the code ("FR"); the list keeps the full names
+  (header and sign-in). The options are redrawn when the screen crosses the phone width.
+- **Settings → Help → Reference document**: the two buttons start at the left (they were pushed right).
+- **Home on a phone**: the page buttons start at the left; the "Clock" button of the page header is hidden on phones
+  (the clocking card and the bottom bar already have it).
+- **Header dots** (Local mode / Online): a tap shows what they mean.
+- **Password managers**: invisible read-only account-name field before the password fields (sign-in, first password,
+  change password, quick-unlock card) - the phone no longer says "No user name". The PIN fields were already numeric.
+- **Avatars**: the grey (#6B6B6B) is removed from the palette (7 colours; the colour of some profiles changes).
+- **Icon and name**: `short_name` "My Time Keeper", stable `id`, icons declared "any" + "maskable", 180 px icon for the
+  iPhone, cache 'acp-v61'. The icon files themselves did not change (already the clock icon).
+  An already installed shortcut keeps its old icon / name: remove it and install the app again.
+- New test file `tests/phone-review.js` (12 checks).
+
+## 4.7.7 — Sign-in: animated profile → password step, round keypad, phone keyboard (26/11/2026)
+
+- **Animation** (profile → password): the other profiles fade, the avatar of the chosen one flies to its place, the card
+  narrows to the width of the pad (740 → 420 px) and the fields rise one after the other. Nothing runs with
+  "reduce motion". The password / PIN step now starts with avatar + first name + full name.
+- **Keypad**: round, discreet keys (phone dial: 1-9, empty cell, 0, erase). The "wide 0" is gone.
+- **Phones / tablets** (touch screen): only the digit pad shows when the field is tapped (`inputmode="none"`);
+  a "Full keyboard" link brings the system keyboard back for a password with letters ("Number pad" to go back).
+  Computers are unchanged.
+- New keys `login.fullKeyboard`, `login.numericPad` (4 languages). Test of the pad updated.
+
 ## 4.7.6 — "Excel import" tag on months and weeks of the hours report (26/11/2026)
 
 - **My hours → Export** (and the table on screen): a month whose weeks come from an Excel import (managers' register,

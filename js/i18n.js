@@ -80,10 +80,15 @@ const I18n = (() => {
     }
 
     /* <option> list for a language <select> */
-    function optionsHtml(selected) {
+    /* 4.7.8: `compact` (header / sign-in selectors): on a phone the closed selector shows only the code ("FR"), the full
+       name was cut ("FR — Fran"). The list of the other languages keeps the full names. */
+    const phone = window.matchMedia ? matchMedia("(max-width: 899px)") : null;
+    function optionsHtml(selected, compact) {
         return LANGUAGES.map(code => '<option value="' + code + '"' + (code === selected ? " selected" : "") + ">" +
-            code.toUpperCase() + " — " + NAMES[code] + "</option>").join("");
+            code.toUpperCase() + (compact && phone && phone.matches && code === selected ? "" : " — " + NAMES[code]) + "</option>").join("");
     }
+    if (phone && phone.addEventListener) phone.addEventListener("change", () =>
+        document.querySelectorAll("select.language-select").forEach(s => { const v = s.value; s.innerHTML = optionsHtml(v, true); s.value = v; }));
 
     return { LANGUAGES, NAMES, language, setLanguage, withLanguage, locale, t, tIn, allTranslations, apply, optionsHtml };
 })();

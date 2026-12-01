@@ -1,4 +1,6 @@
 /* 4.7.4: data guards — leave dates checked in the Store, forgotten departure flagged "to check" */
+/* the test must not depend on the hour it runs at (a 12 h segment crossing midnight is split): afternoon frozen */
+const _t0=new Date("2026-11-27T15:00:00").getTime();Date.now=()=>_t0;
 const load=require("./load");let ok=0,ko=0;
 function eq(a,b,m){JSON.stringify(a)===JSON.stringify(b)?ok++:(ko++,console.log("FAIL",m,"got",JSON.stringify(a),"expected",JSON.stringify(b)));}
 try{

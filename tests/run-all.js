@@ -22,9 +22,15 @@ const SUITES = [
     ["targets.js", "4.5: annual target, contracts, worked / assimilated / valued", false],
     ["forgot.js", "4.3: forgotten password (request, hierarchy, reset, contact)", false],
     ["guards.js", "4.7.4: leave date guards, forgotten departure flagged", false],
+    ["family-events.js", "4.7.11: family-event leave of the metallurgy convention (days, quota, credit, managers' choice)", false],
+    ["forgot-clock.js", "4.9.1: forgotten clocking (proposal, acceptance, locked week unlock, escalation after 5 days)", false],
+    ["years.js", "4.9: balance by year, carry-over, \"remaining 20xx\" counter and notifications", false],
     ["week-over.js", "4.7.5: notification when a technician goes over 39 h (3 languages of reading, once a week)", false],
     ["import-tag.js", "4.7.6: Excel-import tags on weeks and months (screen, PDF, Excel)", true],
+    ["phone-review.js", "4.7.8: phone review (manifest, icons, palette, account-name field, language selector)", false],
     ["ui.js", "Interface (5 accounts, 4 languages)", true],
+    ["excel-4-8.js", "4.8: Excel register matched (defaults, import, day attribution, night formula, rest alerts)", false],
+    ["mirror.js", "4.9: faithful copy of the 4 register sheets (comparator, transaction, tamper detection) — needs ACP_REGISTER", true],
     ["register.js", "Managers' register \"OK\": week by week", true]
 ];
 let hasJsdom = true;

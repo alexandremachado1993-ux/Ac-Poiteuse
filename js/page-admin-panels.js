@@ -258,21 +258,21 @@ const AdminPanels = (() => {
                 families.map(x => '<option value="' + x + '">' + E(t("audit.family." + x.slice(0, -1))) + "</option>").join("") + "</select></label>" +
                 "<label>" + E(t("audit.search")) + '<input type="search" data-f="text" style="margin:0"></label></div>' +
                 '<div class="title-row" style="margin-top:1rem"><strong id="auCount"></strong><div class="actions">' +
-                '<button type="button" class="button mini" id="auCsv">' + UI.icon("download") + "CSV</button>" +
-                '<button type="button" class="button mini" id="auJson">' + UI.icon("download") + "JSON</button></div></div>" +
+                '<button type="button" class="button mini" id="auExport">' + UI.icon("download") + E(t("common.export")) + "</button></div></div>" +
                 '<div id="auRows"></div></div>';
             zone.querySelectorAll("[data-f]").forEach(i => i.addEventListener(i.tagName === "INPUT" && i.type === "search" ? "input" : "change", () => { f[i.dataset.f] = i.value; draw(); }));
             const stamp = () => Utils.isoLocal(Date.now());
-            zone.querySelector("#auCsv").addEventListener("click", () => {
-                const rows = [[t("audit.col.when"), t("audit.col.who"), t("audit.col.action"), t("audit.col.target"), t("audit.col.before"), t("audit.col.after"), t("audit.col.reason")]]
-                    .concat(Store.auditQuery(f).map(a => [a.at, nameOf(a.by), t("audit." + a.action), targetLabel(a), val(a.before), val(a.after), a.reason || ""]));
-                Utils.download(Utils.toCsv(rows), t("audit.fileName") + "_" + stamp() + ".csv", "text/csv;charset=utf-8");
-                Store.recordExport("audit", "csv");
-            });
-            zone.querySelector("#auJson").addEventListener("click", () => {
-                Utils.download(JSON.stringify(Store.auditQuery(f), null, 2), t("audit.fileName") + "_" + stamp() + ".json", "application/json");
-                Store.recordExport("audit", "json");
-            });
+            /* 4.7.14: one Export button, the format is asked after the click (PDF, Excel, CSV or raw JSON) */
+            zone.querySelector("#auExport").addEventListener("click", () => UI.askFormat(["pdf", "xlsx", "csv", "json"], format => {
+                if (format === "json") {
+                    Utils.download(JSON.stringify(Store.auditQuery(f), null, 2), t("audit.fileName") + "_" + stamp() + ".json", "application/json");
+                } else {
+                    const head = [t("audit.col.when"), t("audit.col.who"), t("audit.col.action"), t("audit.col.target"), t("audit.col.before"), t("audit.col.after"), t("audit.col.reason")];
+                    const rows = Store.auditQuery(f).map(a => [a.at, nameOf(a.by), t("audit." + a.action), targetLabel(a), val(a.before), val(a.after), a.reason || ""]);
+                    Exports.tableOut(format, { title: t("set.tabAudit"), head, rows, fileBase: t("audit.fileName") + "_" + stamp() });
+                }
+                Store.recordExport("audit", format);
+            }));
             draw();
         }
     };

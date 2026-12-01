@@ -12,6 +12,8 @@
      ])  → Uint8Array
    Cell: string, number, null, or { v, bold, wrap }.
    levels (optional): outline level of each row (1 = grouped under the row above, foldable).
+   4.7.13: when the Brand module is loaded, every sheet starts with three rows holding the company logo
+   (picture anchored in A1): the rows of the caller and their levels are shifted by LOGO_ROWS.
    ============================================================= */
 
 const Xlsx = (() => {
@@ -45,7 +47,7 @@ const Xlsx = (() => {
 
         files.forEach(f => {
             const name = enc.encode(f.name);
-            const data = enc.encode(f.content);
+            const data = f.bytes || enc.encode(f.content);
             const crc = crc32(data);
             const header = new DataView(new ArrayBuffer(30));
             header.setUint32(0, 0x04034b50, true);
@@ -112,10 +114,14 @@ const Xlsx = (() => {
         return (cell.bold ? 1 : 0) + (cell.wrap ? 2 : 0);
     }
 
-    function sheetXml(f) {
+    const LOGO_ROWS = 3, LOGO_ROW_PT = 22, LOGO_EMU = 609600;   /* 3 x 22 pt = 88 px, logo 64 px */
+
+    function sheetXml(f, logo) {
         const cols = (f.widths || []).map((l, i) =>
             '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + l + '" customWidth="1"/>').join("");
-        const rows = (f.rows || []).map((row, r) => {
+        const shift = logo ? LOGO_ROWS : 0;
+        const allRows = new Array(shift).fill(null).concat(f.rows || []);
+        const rows = allRows.map((row, r) => {
             const cells = (row || []).map((raw, c) => {
                 const v = raw && typeof raw === "object" ? raw.v : raw;
                 if (v == null || v === "") return "";
@@ -125,14 +131,16 @@ const Xlsx = (() => {
                 if (typeof v === "number" && isFinite(v)) return '<c r="' + ref + '"' + styleAttr + "><v>" + v + "</v></c>";
                 return '<c r="' + ref + '"' + styleAttr + ' t="inlineStr"><is><t xml:space="preserve">' + xml(v) + "</t></is></c>";
             }).join("");
-            const level = f.levels && f.levels[r] ? ' outlineLevel="' + f.levels[r] + '"' : "";   /* 4.4: weeks grouped under their month */
-            return '<row r="' + (r + 1) + '"' + level + ">" + cells + "</row>";
+            const lv = f.levels && f.levels[r - shift];
+            const level = lv ? ' outlineLevel="' + lv + '"' : "";   /* 4.4: weeks grouped under their month */
+            const height = r < shift ? ' ht="' + LOGO_ROW_PT + '" customHeight="1"' : "";
+            return '<row r="' + (r + 1) + '"' + level + height + ">" + cells + "</row>";
         }).join("");
         const grouped = f.levels && f.levels.some(Boolean);
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
             (grouped ? '<sheetPr><outlinePr summaryBelow="0"/></sheetPr><sheetFormatPr defaultRowHeight="15" outlineLevelRow="1"/>' : "") +
-            (cols ? "<cols>" + cols + "</cols>" : "") + "<sheetData>" + rows + "</sheetData></worksheet>";
+            (cols ? "<cols>" + cols + "</cols>" : "") + "<sheetData>" + rows + "</sheetData>" + (logo ? '<drawing r:id="rId1"/>' : "") + "</worksheet>";
     }
 
     const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -150,18 +158,28 @@ const Xlsx = (() => {
         '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
         "</styleSheet>";
 
+    const RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+    const DRAWING = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+        '<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>38100</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from>' +
+        '<xdr:ext cx="' + LOGO_EMU + '" cy="' + LOGO_EMU + '"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
+        '<xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
+        '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + LOGO_EMU + '" cy="' + LOGO_EMU + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>';
+
     function create(sheets) {
+        const logo = typeof Brand !== "undefined" ? Brand.logoBytes() : null;
         const cleanNames = sheets.map((f, i) =>
             (String(f.name || "Sheet" + (i + 1)).replace(/[\\/?*[\]:]/g, " ").slice(0, 31)) || "Sheet" + (i + 1));
         const parts = [
             { name: "[Content_Types].xml", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
                 '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
                 '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-                '<Default Extension="xml" ContentType="application/xml"/>' +
+                '<Default Extension="xml" ContentType="application/xml"/>' + (logo ? '<Default Extension="png" ContentType="image/png"/>' : "") +
                 '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
                 '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
                 sheets.map((f, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) +
-                    '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join("") +
+                    '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' + (logo ? '<Override PartName="/xl/drawings/drawing' + (i + 1) +
+                    '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : "")).join("") +
                 "</Types>" },
             { name: "_rels/.rels", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
                 '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
@@ -180,7 +198,17 @@ const Xlsx = (() => {
                 '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
                 "</Relationships>" },
             { name: "xl/styles.xml", content: STYLES }
-        ].concat(sheets.map((f, i) => ({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", content: sheetXml(f) })));
+        ].concat(sheets.map((f, i) => ({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", content: sheetXml(f, !!logo) })));
+        if (logo) {
+            parts.push({ name: "xl/media/logo.png", bytes: logo });
+            sheets.forEach((f, i) => {
+                parts.push({ name: "xl/worksheets/_rels/sheet" + (i + 1) + ".xml.rels", content: RELS +
+                    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing' + (i + 1) + '.xml"/></Relationships>' });
+                parts.push({ name: "xl/drawings/drawing" + (i + 1) + ".xml", content: DRAWING });
+                parts.push({ name: "xl/drawings/_rels/drawing" + (i + 1) + ".xml.rels", content: RELS +
+                    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo.png"/></Relationships>' });
+            });
+        }
         return zip(parts);
     }
 

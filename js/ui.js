@@ -23,6 +23,7 @@ const UI = (() => {
         info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
         dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
         clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+        euro: '<path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/>',
         calendar: '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>',
         team: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
         reports: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
@@ -126,6 +127,11 @@ const UI = (() => {
         return "<label>" + E(I18n.t(labelKey)) + '<span class="pw-field"><input type="password" class="pw-input" id="' + id + '" autocomplete="' + autocomplete + '"' + (attrs || "") + ">" +
             '<button type="button" class="pw-eye" data-pw-eye aria-pressed="false" aria-label="' + E(I18n.t("login.showPassword")) + '">' + icon("eyeOff") + "</button></span></label>";
     }
+    /* 4.7.8: invisible account-name field before a password field, so that the phone's password manager has an identifier to pair
+       ("No user name" otherwise). Off screen, out of the Tab order, read-only. */
+    function usernameField(name) {
+        return '<input type="text" class="pw-user" autocomplete="username" value="' + E(name || "") + '" tabindex="-1" aria-hidden="true" readonly>';
+    }
     document.addEventListener("mousedown", e => { if (e.target.closest && e.target.closest("[data-pw-eye]")) e.preventDefault(); });   /* the field keeps the focus */
     document.addEventListener("click", e => {
         const b = e.target.closest && e.target.closest("[data-pw-eye]");
@@ -165,7 +171,7 @@ const UI = (() => {
             const iso = Hours.isoDayOf(sheet.year, sheet.week, i);
             const by = (j && j.summary && j.summary.byCategory) || {};
             const holiday = Holidays.isHoliday(Utils.utcDate(iso));
-            const absences = Store.absencesOn(iso).filter(a => a.type === "paid_leave" || a.type === "time_off");
+            const absences = Store.absencesOn(iso).filter(a => a.type === "paid_leave" || a.type === "time_off" || FamilyEvents.isCredited(a));
             const credited = holiday || absences.length ? dayHours : 0;
             const max = o.max || 11;
             const segs = Segments.CATEGORIES.filter(c => c.key !== "lunch" && c.key !== "break" && by[c.key] > 0)
@@ -173,7 +179,7 @@ const UI = (() => {
                 (credited ? '<span class="hatch" style="height:' + (credited / max * 100).toFixed(1) + '%"></span>' : "");
             const total = (j ? j.hours : 0) + credited;
             const note = holiday ? (Holidays.name ? Holidays.name(Utils.utcDate(iso)) : "") || I18n.t("tag.holiday")
-                : absences.length ? I18n.t(absences.some(a => a.type === "paid_leave") ? "tag.paidLeave" : "tag.timeOff") : "";
+                : absences.length ? I18n.t(absences.some(a => a.type === "paid_leave") ? "tag.paidLeave" : absences.some(a => a.type === "family_event") ? "tag.family" : "tag.timeOff") : "";
             return '<div class="wk-bar"><span class="wk-val">' + (total > 0 ? Utils.hours(total) : "—") + '</span><div class="wk-col">' + segs + "</div>" +
                 '<span class="wk-day' + (iso === today ? " today" : "") + '">' + E(Utils.dayName(iso).slice(0, 3)) + " " + iso.slice(8) + "</span>" +
                 '<span class="wk-note">' + E(note) + "</span></div>";
@@ -220,7 +226,7 @@ const UI = (() => {
     }
 
     /* Initials and a stable colour per person (from the name) */
-    const AVATAR_COLORS = ["#801F35", "#15803D", "#B45309", "#7C3AED", "#2563EB", "#DB2777", "#0D9488", "#6B6B6B"];
+    const AVATAR_COLORS = ["#801F35", "#15803D", "#B45309", "#7C3AED", "#2563EB", "#DB2777", "#0D9488"];
     function initials(name) {
         const parts = String(name || "?").trim().split(/\s+/);
         return ((parts[0] || "?")[0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
@@ -356,9 +362,17 @@ const UI = (() => {
     }
 
     /* KPI tile (2.9: optional chart HTML on the right — ring or sparkline) */
-    function kpi(label, value, iconName, kind, sub, chart) {
-        return '<div class="kpi ' + (kind || "") + '"><div class="kpi-icon">' + icon(iconName) + '</div><div style="min-width:0"><span>' + E(label) + "</span><strong>" +
-            E(value) + "</strong>" + (sub ? "<small>" + E(sub) + "</small>" : "") + "</div>" + (chart || "") + "</div>";
+    /* opts (4.7.14): { html: true } = the value is trusted HTML (overtime "before -> after"), { cap: "text" } = small legend under the label */
+    function kpi(label, value, iconName, kind, sub, chart, opts) {
+        const o = opts || {};
+        return '<div class="kpi ' + (kind || "") + '"><div class="kpi-icon">' + icon(iconName) + '</div><div style="min-width:0"><span>' + E(label) + "</span>" +
+            (o.cap ? '<small class="ot-cap">' + E(o.cap) + "</small>" : "") + "<strong>" + (o.html ? value : E(value)) + "</strong>" + (sub ? "<small>" + E(sub) + "</small>" : "") + "</div>" + (chart || "") + "</div>";
+    }
+
+    /* 4.8: twin counter — two figures side by side in one tile: [[label, value, kind?, sub?], [...]] */
+    function kpiPair(iconName, items) {
+        return '<div class="kpi kpi-pair"><div class="kpi-icon">' + icon(iconName) + '</div><div class="pair">' + items.map(i =>
+            '<div class="' + (i[2] || "") + '"><span>' + E(i[0]) + "</span><strong>" + E(i[1]) + "</strong>" + (i[3] ? "<small>" + E(i[3]) + "</small>" : "") + "</div>").join('<i class="pair-sep" aria-hidden="true"></i>') + "</div></div>";
     }
 
     /* Modal sheet (uses the existing <dialog id="sheet">) */
@@ -374,6 +388,16 @@ const UI = (() => {
         if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open");
     }
 
-    return { icon, avatar, who, applyTheme, applyMenuSide, badge, STATUS_KIND, LEAVE_TYPE_KEYS, tabs, onTabs, fadeIn, pageHeader, kpi, openSheet, closeSheet,
-        activityIcon, ring, spark, avatarStatus, pill, weekBars, weekLegend, toast, PERSON_STATES, personState, nameOf, passwordField, lastPunch, punchLine };
+    /* 4.7.14: every export button asks the format first. formats: ["pdf", "xlsx", "csv", "json"] (in the order shown), pick(format) is called once chosen */
+    function askFormat(formats, pick) {
+        const NAME = { pdf: "PDF", xlsx: "Excel", csv: "CSV", json: "JSON" };
+        const SUB = { pdf: "fmt.pdfSub", xlsx: "fmt.xlsxSub", csv: "fmt.csvSub", json: "fmt.jsonSub" };
+        openSheet("<h2>" + E(I18n.t("fmt.title")) + '</h2><div class="fmt-choices">' + formats.map(k =>
+            '<button type="button" class="fmt-choice" data-fmt="' + k + '"><strong>' + NAME[k] + "</strong><span>" + E(I18n.t(SUB[k])) + "</span></button>").join("") + "</div>" +
+            '<div class="actions"><span class="spacer"></span><button type="button" class="button" data-close>' + E(I18n.t("common.cancel")) + "</button></div>",
+        dlg => dlg.querySelectorAll("[data-fmt]").forEach(b => b.addEventListener("click", () => { closeSheet(); pick(b.dataset.fmt); })));
+    }
+
+    return { askFormat, icon, avatar, who, applyTheme, applyMenuSide, badge, STATUS_KIND, LEAVE_TYPE_KEYS, tabs, onTabs, fadeIn, pageHeader, kpi, kpiPair, openSheet, closeSheet,
+        activityIcon, ring, spark, avatarStatus, pill, weekBars, weekLegend, toast, PERSON_STATES, personState, nameOf, passwordField, usernameField, lastPunch, punchLine };
 })();
