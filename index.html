@@ -19,7 +19,7 @@
     <!-- Application shell (after sign-in) -->
     <div id="shell" hidden>
         <aside class="sidebar" aria-label="Menu">
-            <div class="brand"><img src="images/app-icon.svg" alt=""><div><span data-i18n="app.title">My Time Keeper</span><small data-i18n="app.tagline"></small></div></div>
+            <a class="brand" href="#dashboard" data-i18n-aria-label="app.home"><img src="images/app-icon.svg" alt=""><div><span data-i18n="app.title">My Time Keeper</span><small data-i18n="app.tagline"></small></div></a>
             <!-- 4.7: state of the app and of the network (every profile) -->
             <div class="app-status" id="appStatus" aria-live="polite"></div>
             <nav class="side-nav" id="sideNav" data-i18n-aria-label="app.navigation"></nav>
@@ -49,8 +49,7 @@
                 </div>
             </header>
             <header class="topbar">
-                <img src="images/app-icon.svg" alt="">
-                <span class="title" data-i18n="app.title">My Time Keeper</span>
+                <a class="topbar-home" href="#dashboard" data-i18n-aria-label="app.home"><img src="images/app-icon.svg" alt=""><span class="title" data-i18n="app.title">My Time Keeper</span></a>
                 <div class="tools">
                     <span id="connectionState" class="app-status compact" aria-live="polite"></span>
                     <button type="button" class="icon-button notif-mobile" id="notifButtonMobile"></button>

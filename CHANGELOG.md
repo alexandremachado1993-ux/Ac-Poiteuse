@@ -3,6 +3,30 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.24 — Wide tables keep their sideways scroll (02/12/2026)
+- The "Month summary" and "My technicians" tables of the manager home are back to full columns with sideways scrolling (the 4.7.23 phone-only column hiding is removed, as decided).
+
+## 4.7.23 — Strict phone audit: defects found and fixed (02/12/2026)
+- Numeric headers ("25 %", "50 %") never break over two lines.
+- Tabs and sub-tabs are 40 px high on a phone (were 30 px); the "i" buttons of the manager tiles have a 44 px touch area.
+- Profile: a long job title ("Responsable Commercial France & PDG") wrapped instead of leaving the screen on a 360 px phone.
+- New tests/audit-phone.py: Playwright audit (overflow, clipped text, wrapped buttons and numbers, small touch targets) on every page and tab of the 5 accounts, to run before each delivery.
+
+## 4.7.22 — Logo = home, update card in Settings → Data (02/12/2026)
+- The logo (top-left, phone and computer) opens the home page.
+- Settings → Data: installed version, "Check for updates" button and an "automatic search" box; ticking it asks the notification permission and registers a background check (Periodic Background Sync, where the phone allows it).
+- Home: the "Current week" tile only shows "left to do", equal heights so the tiles sit side by side.
+- Phone: the width selectors of the home-page editor are hidden.
+
+## 4.7.21 — Update check that no longer depends on the service worker (02/12/2026)
+
+- On the owner's Android phone the service-worker events never produced the "new version" bar (two deployments in a row), although the same flow works in a desktop browser. The app now also compares its own version with `version.json` (a file never served from the offline copy: sw.js lets it go straight to the network). Checked at start, 4 s later, on return to the app, on focus, when the network comes back and every 5 minutes; a different version shows the bar.
+- "Update" now clears the offline copy and the service worker, then reloads, so the new files are downloaded again at once.
+- Settings (bottom): button "Check for updates" with the answer (up to date / version X available / could not check).
+- The bar no longer hides the end of a page.
+- **Each release must bump `version.json` together with APP_VERSION** (a test compares them).
+- sw.js cache acp-v87; tests: +12 checks.
+
 ## 4.7.20 — Update message fix + fingerprint at profile choice (02/12/2026)
 
 - **Update bar:** it was shown only when the page already had a service worker at load. A page opened right after a first install (or a reinstall) ignored the next real update. The state is now tracked all along, so any later deployment shows the bar. Tested with a real service worker: first visit, no reload, deployment, bar.

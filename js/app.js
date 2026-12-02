@@ -395,6 +395,7 @@ const App = (() => {
         if (Auth.session()) enter();
         else showLogin();
 
+        if (location.protocol !== "file:") { watchVersion(); if (Store.settings().autoUpdate) setAutoUpdate(true); }
         if ("serviceWorker" in navigator && location.protocol !== "file:") {
             /* 4.7.18: the installed app used to keep running the old code with no message after a deployment. A new worker takes
                control by itself (skipWaiting + claim); when that happens on a page that already had a worker, the person is offered a reload. */
@@ -418,6 +419,51 @@ const App = (() => {
         }
     }
 
+    /* 4.7.21: the update check no longer depends on the service worker alone (on some Android phones its events never came):
+       version.json (never cached) holds the latest version, compared with the one this page runs. */
+    async function latestVersion() {
+        try {
+            const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+            const v = r.ok ? (await r.json()).version : "";
+            return typeof v === "string" && v ? v : "";
+        } catch (e) { return ""; }
+    }
+    /* "" = could not check; otherwise { running, latest, newer } (shows the bar when newer) */
+    async function checkUpdate() {
+        const latest = await latestVersion();
+        if (!latest) return null;
+        const running = SettingsPage.APP_VERSION, newer = latest !== running;
+        if (newer) offerUpdate();
+        return { running, latest, newer };
+    }
+    /* Clears the offline copy and reloads: the next start downloads every file again */
+    async function applyUpdate() {
+        try {
+            if (navigator.serviceWorker) (await navigator.serviceWorker.getRegistrations()).forEach(r => r.unregister());
+            if (window.caches) (await caches.keys()).forEach(k => caches.delete(k));
+        } catch (e) { /* the reload below still happens */ }
+        location.reload();
+    }
+    /* 4.7.22: automatic search = background check by the service worker (where the phone allows it) + a note of the running version */
+    async function setAutoUpdate(on) {
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            if (on) {
+                const c = await caches.open("mtk-meta");
+                await c.put("running", new Response(SettingsPage.APP_VERSION));
+                if (reg.periodicSync) await reg.periodicSync.register("mtk-update", { minInterval: 12 * 3600 * 1000 });
+            } else if (reg.periodicSync) await reg.periodicSync.unregister("mtk-update");
+        } catch (e) { /* unsupported: the check at opening still runs */ }
+    }
+    function watchVersion() {
+        const run = () => { if (document.visibilityState === "visible") checkUpdate(); };
+        run(); setTimeout(run, 4000);
+        document.addEventListener("visibilitychange", run);
+        window.addEventListener("focus", run);
+        window.addEventListener("online", run);
+        setInterval(run, 5 * 60 * 1000);
+    }
+
     /* 4.7.18: "new version available" bar (stays until the person reloads, so a form being filled is never lost) */
     function offerUpdate() {
         if (document.getElementById("updateBar")) return;
@@ -426,11 +472,11 @@ const App = (() => {
         bar.className = "update-bar";
         bar.setAttribute("role", "status");
         bar.innerHTML = "<span>" + Utils.escape(t("app.upd.text")) + '</span><button type="button" class="button primary">' + Utils.escape(t("app.upd.go")) + "</button>";
-        bar.querySelector("button").addEventListener("click", () => location.reload());
+        bar.querySelector("button").addEventListener("click", applyUpdate);
         document.body.appendChild(bar);
     }
 
     document.addEventListener("DOMContentLoaded", init);
 
-    return { pagesOfUser, allowedPages, PINNED, applyDisplay, labelOf, show, setSub, signOut, refreshShell, buildNav, offerUpdate };
+    return { pagesOfUser, allowedPages, PINNED, applyDisplay, labelOf, show, setSub, signOut, refreshShell, buildNav, offerUpdate, checkUpdate, applyUpdate, setAutoUpdate };
 })();

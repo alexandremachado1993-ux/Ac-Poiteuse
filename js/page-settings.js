@@ -15,7 +15,7 @@ const SettingsPage = (() => {
 
     const E = Utils.escape;
     const t = I18n.t;
-    const APP_VERSION = "4.7.20";
+    const APP_VERSION = "4.7.24";
     let root = null;
     let tab = "profile";
 
@@ -171,6 +171,37 @@ const SettingsPage = (() => {
     }
 
     /* Fills the zone under the tabs */
+    /* 4.7.22: "Application update" card (Data tab): version, manual check, automatic check + permission */
+    function mountUpdate(zone) {
+        const on = !!Store.settings().autoUpdate;
+        zone.insertAdjacentHTML("afterbegin", '<div class="card" id="stUpd"><h2>' + E(t("set.upd.title")) + "</h2><p>" + E(t("settings.version", { v: APP_VERSION })) + "</p>" +
+            '<div class="actions"><button type="button" class="button" id="stUpdCheck">' + E(t("set.upd.check")) + "</button></div>" +
+            '<p class="info" id="stUpdMsg" role="status"></p>' +
+            '<label class="check"><input type="checkbox" id="stUpdAuto"' + (on ? " checked" : "") + "> " + E(t("set.upd.auto")) + '</label><p class="info" id="stUpdAutoMsg"></p></div>');
+        const q = s => zone.querySelector(s);
+        q("#stUpdCheck").addEventListener("click", async () => {
+            q("#stUpdMsg").textContent = "\u2026";
+            const r = await App.checkUpdate();
+            q("#stUpdMsg").textContent = !r ? t("set.upd.fail") : r.newer ? t("set.upd.new", { v: r.latest }) : t("set.upd.ok", { v: r.running });
+        });
+        const state = () => {
+            const box = q("#stUpdAuto"), m = q("#stUpdAutoMsg");
+            if (!box.checked) { m.textContent = t("set.upd.autoOff"); return; }
+            m.textContent = typeof Notification === "undefined" ? t("set.upd.autoNoNotif")
+                : Notification.permission === "granted" ? t("set.upd.autoOn") : Notification.permission === "denied" ? t("set.upd.autoDenied") : t("set.upd.autoOff");
+        };
+        q("#stUpdAuto").addEventListener("change", async e => {
+            const box = e.target;
+            Store.updateSettings({ autoUpdate: box.checked });
+            if (box.checked && typeof Notification !== "undefined" && Notification.permission === "default") {
+                try { const p = await Notification.requestPermission(); if (p === "granted") Store.updateSettings({ notifications: true }); } catch (x) { /* the state below tells */ }
+            }
+            App.setAutoUpdate(box.checked);
+            state();
+        });
+        state();
+    }
+
     function zone() {
         const z = root.querySelector("#stZone");
         /* 4.1.2: short forms on two columns (computer), wide tables and rule grids on the full width */
@@ -207,7 +238,8 @@ const SettingsPage = (() => {
         if (!tabs.some(x => x[0] === tab)) tab = "profile";
         root.innerHTML = UI.pageHeader(t("nav.settings"), t("set.subtitle")) +
             UI.tabs(groupsOf().map(g => [g[0], t(g[1])]), groupOf(tab)[0], "settings") + '<div id="stSubs"></div><div id="stZone"></div>' +
-            '<p class="info center">' + E(t("app.title")) + " — " + E(t("settings.version", { v: APP_VERSION })) + "</p>";
+            '<p class="info center">' + E(t("app.title")) + " — " + E(t("settings.version", { v: APP_VERSION })) + "</p>" +
+            "";
         UI.onTabs(root, "settings", g => {
             tab = subsOf(GROUPS.find(x => x[0] === g))[0][0];
             App.setSub("settings", tab); subTabs(); zone(); UI.fadeIn(root.querySelector("#stZone"));
@@ -233,7 +265,7 @@ const SettingsPage = (() => {
         if (tab === "clients") ClientsPage.render(); else refresh();
     }
 
-    return { init, refresh: lightRefresh, setTab, getTab: () => tab, APP_VERSION };
+    return { init, refresh: lightRefresh, setTab, getTab: () => tab, mountUpdate, APP_VERSION };
 })();
 
 /* Team rules (admins): moved here from page-admin.js (2.4), unchanged behaviour */

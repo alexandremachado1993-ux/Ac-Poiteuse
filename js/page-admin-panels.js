@@ -304,6 +304,7 @@ const AdminPanels = (() => {
                             '</td><td class="num"><button type="button" class="button mini danger" data-rmbk="' + E(b.key) + '">' + E(t("common.delete")) + "</button></td></tr>").join("") +
                         "</tbody></table></div>" : "") + "<p data-msg></p>";
                 wire();
+                SettingsPage.mountUpdate(zone);
             };
             const pick = (input, fn) => { input.value = ""; input.onchange = () => { if (input.files[0]) Utils.readText(input.files[0]).then(fn); }; input.click(); };
             /* Preview of a full restore: counts now / in the file / after, accounts, roles, rules,

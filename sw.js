@@ -5,7 +5,7 @@
    Strategy: app files served from the cache, updated in the
    background when the network is available.
    ============================================================= */
-const CACHE_VERSION = "acp-v86";
+const CACHE_VERSION = "acp-v90";
 const FILES = [
     "./", "index.html", "manifest.json", "css/style.css",
     "images/logo.png", "images/app-icon.svg", "images/icon-180.png", "images/icon-192.png", "images/icon-512.png",
@@ -24,12 +24,13 @@ self.addEventListener("install", e => {
 
 self.addEventListener("activate", e => {
     e.waitUntil(caches.keys()
-        .then(keys => Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k))))
+        .then(keys => Promise.all(keys.filter(k => k !== CACHE_VERSION && k !== "mtk-meta").map(k => caches.delete(k))))
         .then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", e => {
     if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+    if (new URL(e.request.url).pathname.endsWith("/version.json")) return;   /* 4.7.21: always asked to the network (update check) */
     e.respondWith(caches.open(CACHE_VERSION).then(cache =>
         cache.match(e.request, { ignoreSearch: true }).then(cached => {
             const network = fetch(e.request).then(res => {
@@ -38,6 +39,19 @@ self.addEventListener("fetch", e => {
             }).catch(() => cached || (e.request.mode === "navigate" ? cache.match("index.html") : undefined));
             return cached || network;
         })));
+});
+
+/* 4.7.22: automatic update search (Periodic Background Sync, Chrome/Android): notifies when version.json differs from the version the page last ran */
+self.addEventListener("periodicsync", e => {
+    if (e.tag !== "mtk-update") return;
+    e.waitUntil((async () => {
+        try {
+            const latest = (await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json()).version;
+            const meta = await caches.open("mtk-meta"), run = await meta.match("running");
+            if (latest && run && (await run.text()) !== latest && Notification.permission === "granted")
+                await self.registration.showNotification("My Time Keeper", { body: "\u2191 " + latest, icon: "images/icon-192.png", tag: "mtk-update" });
+        } catch (x) { /* next time */ }
+    })());
 });
 
 self.addEventListener("notificationclick", e => {

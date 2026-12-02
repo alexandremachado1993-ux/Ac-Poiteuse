@@ -1824,3 +1824,25 @@ td.empty:not(.cal-cell), th.empty:not(.cal-cell) { display: table-cell; }
     .nav:has(> [data-nav="-1"]) > strong { text-align: center; }
     .nav:has(> [data-nav="-1"]) > [data-nav="0"] { grid-column: 1 / -1; }
 }
+
+/* 4.7.21: the update bar must never hide the end of a page */
+body:has(#updateBar) .content { padding-bottom: 9rem; }
+
+/* 4.7.21: the two half-width tiles of the phone home keep one height, so they stay side by side in the masonry */
+@media (max-width: 640px) { .dash-item.w3 .kpi { min-height: 9rem; box-sizing: border-box; } }
+
+/* 4.7.22: logo = link to the home page; width selects hidden on phones in the layout editor */
+.brand, .topbar-home { text-decoration: none; color: inherit; }
+.topbar-home { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+@media (max-width: 640px) {
+    #stBlocks > li > select[data-block-size] { display: none; }
+    #stUpd .actions { margin-top: var(--s-2); }
+}
+
+/* 4.7.23: numeric headers never broken, usable touch targets, long job titles wrap */
+th.num { white-space: nowrap; }
+@media (max-width: 640px) {
+    .segmented button, .segmented.sub button, .toggle button { min-height: 40px; }
+}
+.hero-info::after { content: ""; position: absolute; inset: -9px; }   /* 44 px touch area, same look */
+.person > div { min-width: 0; white-space: normal; overflow-wrap: anywhere; }   /* long job titles wrap instead of leaving the screen (360 px) */

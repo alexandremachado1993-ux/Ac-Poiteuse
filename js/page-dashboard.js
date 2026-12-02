@@ -243,7 +243,7 @@ const DashboardPage = (() => {
         /* 3.2: every block is named; Layout puts them in the person's order, width and visibility */
         const blocks = [
             block("status", t("lay.b.hero"), 12, FULL, hero),
-            widget("kpiWeek", t("dash.week"), UI.kpi(t("dash.week"), p.value, "hourglass", "", p.label + " · " + t("dash.weekSub", { done: Utils.hours(s.done), goal: Utils.hours(s.goal) }))),
+            widget("kpiWeek", t("dash.week"), UI.kpi(t("dash.week"), p.value, "hourglass", "", p.label)),
             widget("kpiPair", t("dash.counters"), UI.kpiPair("sun", [[t("dash.pairLeave"), lb ? Utils.days(lb.available) : "—", "", lb ? t("dash.leaveSub", { pending: Utils.days(lb.pending) }) : t(Permissions.can("employees.manage") ? "leave.needHireDate" : "leave.needHireDateManager")],
                 [t("dash.toRecover"), Utils.hours(rb.available), rb.available < 0 ? "negative" : "", t("lb.k.recoverSub", { taken: Utils.hours(rb.taken), days: Utils.days(rb.taken / (Store.org().dayHours || 7.8)) })]]), 6),
             widget("kpiOvertime", t("dash.overtimeMonth"), UI.kpi(t("dash.overtimeMonth"), Utils.hours(m.h25 + m.h50), "reports", "", t("leave.overtimeDetailInline", { h25: Utils.hours(m.h25), h50: Utils.hours(m.h50) }),
