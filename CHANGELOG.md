@@ -3,6 +3,18 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.19 — Phone fixes after the second recording (02/12/2026)
+
+- **Clock (phone):** no more sideways overflow when "At work" (the decorative ring of the card stuck out of the screen; the page is now clipped, the Pause / Departure buttons share the width and may wrap).
+- **Whole app (phone):** no scrollbar gutter on the right, no blue flash when tapping the tab bar.
+- **Figures:** "+ 39 h 00", "(0 j)", "x % ·" stay in one piece; "recuperations prises :" keeps its colon with a non-breaking space; the weekly tile says "0 h 00 sur 39 h 00" (shorter).
+- **Tiles and lists:** legend under overtime tiles a bit larger; last odd tile of the report goes full width; "Repartition du temps" no longer cuts "Formation"; leave calendar filters are full width (no more "Tous les type"); the "who validates" pill sits under its label; "To pay" shows in neutral colour when it is zero.
+- **Reports (phone):** monthly history shows 3 columns; button "Show all columns" brings the others back (horizontal scroll).
+- **Undo message:** more compact on a phone, closes with a tap on its text (the duration stays the "undoSeconds" setting, 10 s by default).
+- **Library (phone):** the chip row fades at its right edge to show it scrolls.
+- **Update bar:** full width above the tab bar (one line); the app now looks for a new version at start, every 5 minutes, on return to the app, on focus and when the network comes back; the bar also appears when the new worker reaches "installed" (not only on controllerchange). Checked with a real service worker: first visit = no bar; after a deployment = bar, then reload = new version.
+- sw.js cache acp-v85; tests: +3 checks (5 166 in total).
+
 ## 4.7.18 — Mobile pass + update message (01/12/2026)
 
 - **Update message:** when a new version has been installed by the service worker, a bar "A new version is available - Update" stays at the bottom until the person reloads (no more reinstalling); the app also asks for an update each time it comes back to the foreground. Cache acp-v84.

@@ -131,12 +131,12 @@ const ReportsPage = (() => {
     }
 
     function tableHtml(d) {
-        return '<div class="scroll"><table class="table"><thead><tr><th>' + E(t(d.team ? "admin.col.person" : "rep.month")) + "</th>" +
+        return '<div class="scroll rp-scroll"><table class="table"><thead><tr><th>' + E(t(d.team ? "admin.col.person" : "rep.month")) + "</th>" +
             SHORT_KEYS.map(k => '<th class="num">' + E(t(k)) + "</th>").join("") + "</tr></thead><tbody>" +
             d.rows.map(r => "<tr><td>" + (d.team ? '<span class="person">' + UI.avatar(r.label, "small") + E(r.label) + "</span>" : E(r.label) + (r.imported ? " " + UI.badge(t(r.imported === "all" ? "week.imported" : "week.importedPart"), "info") : "")) + "</td>" +
                 FIELDS.map(k => '<td class="num' + (k === "result" && r[k] < 0 ? " negative" : "") + '">' + E(cellOf(k, r)) + "</td>").join("") + "</tr>").join("") +
             "</tbody><tfoot><tr><td>" + E(t("rep.total")) + "</td>" + FIELDS.map(k => '<td class="num">' + E(cellOf(k, d.total)) + "</td>").join("") +
-            "</tr></tfoot></table></div>";
+            '</tr></tfoot></table></div><button type="button" class="button mini rp-cols" id="rpCols" aria-expanded="false">' + E(t("rep.allCols")) + "</button>";
     }
 
     function who() {
@@ -300,6 +300,12 @@ const ReportsPage = (() => {
         q("#rpFrom").addEventListener("change", e => { st.from = +e.target.value; if (st.to < st.from) st.to = st.from; render(); });
         q("#rpTo").addEventListener("change", e => { st.to = +e.target.value; if (st.from > st.to) st.from = st.to; render(); });
         q("#rpExport").addEventListener("click", openExport);
+        const cols = q("#rpCols");
+        if (cols) cols.addEventListener("click", () => {
+            const on = q(".rp-scroll").classList.toggle("all");
+            cols.setAttribute("aria-expanded", String(on));
+            cols.textContent = t(on ? "rep.fewCols" : "rep.allCols");
+        });
     }
 
     function init() {

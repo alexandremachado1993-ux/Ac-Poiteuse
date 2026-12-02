@@ -85,8 +85,8 @@ const DashboardPage = (() => {
             UI.ring(Math.min(1, g.pct), 96, 9, "#801F35", "var(--surface-2)", '<strong class="tight">' + Math.round(g.pct * 100) + " %</strong><small>" + E(t("rx.g.done")) + "</small>") +
             '<div class="figures" style="flex:1"><div><span>' + E(t("rx.x.valued")) + "</span><strong>" + E(Utils.hours(g.valued)) + "</strong><small>" + E(t("rx.g.of", { target: Utils.hours(g.target) })) + "</small></div>" +
             "<div><span>" + E(t("rx.x.toDate", { date: Utils.dateDmy(g.end).slice(0, 5) })) + "</span><strong>" + E(Utils.hours(g.targetToDate)) + "</strong><small>" + E(gap) + "</small></div></div></div>" +
-            '<p class="info">' + E(t("rx.g.split", { worked: Utils.hours(g.worked), validated: Utils.hours(g.validated), assimilated: Utils.hours(g.assimilated) })) + " · " +
-            E(t("rx.g.remaining", { value: Utils.hours(g.remaining) })) + "</p></div>";
+            '<p class="info">' + UI.nw(E(t("rx.g.split", { worked: Utils.hours(g.worked), validated: Utils.hours(g.validated), assimilated: Utils.hours(g.assimilated) }))) + " \u00b7 " +
+            UI.nw(E(t("rx.g.remaining", { value: Utils.hours(g.remaining) }))) + "</p></div>";
     }
 
     /* 4.4 (C): month calendar of the signed-in person — clocked days, leave / time off, other absences, holidays */

@@ -193,7 +193,9 @@ go(b,"#dashboard");b.w.eval("window.__v=Store.settings().visited;Store.updateSet
 b.$("#startCard .start-toggle").click();eq(b.$("#startCard").classList.contains("open"),true,"4.7.18: start card opens on tap");b.w.eval("Store.updateSettings({visited:window.__v||{}})");
 go(b,"#clock/today");eq([!!b.$("#ckNoteAdd"),b.$("#ckContext").classList.contains("note-open")],[true,false],"4.7.18: clock: note folded behind a button");b.$("#ckNoteAdd").click();eq(b.$("#ckContext").classList.contains("note-open"),true,"4.7.18: the note field opens");
 go(b,"#leave");eq(!!b.$("#lvNew .plus-label"),true,"4.7.18: leave: full-width new request button carries its label");
-eq(b.w.eval('UI.nw("0 h 00 à 25 % · 12,5 j")'),'<span class="nw">0 h 00 à 25 %</span> · <span class="nw">12,5 j</span>',"4.7.18: figures stay in one piece");
+eq(b.w.eval('UI.nw("0 h 00 à 25 % · 12,5 j")'),'<span class="nw">0 h 00 à 25 % ·</span> <span class="nw">12,5 j</span>',"4.7.18: figures stay in one piece");
+eq(b.w.eval('UI.nw("+ 39 h 00 assimil\u00e9es \u00b7 pris (0 j)")'),'<span class="nw">+ 39 h 00</span> assimil\u00e9es \u00b7 pris <span class="nw">(0 j)</span>',"4.7.19: plus sign and brackets stay glued to the figure");
+go(b,"#reports");eq([!!b.$("#rpCols"),!!b.$(".rp-scroll")],[true,true],"4.7.19: reports: columns toggle on phones");b.$("#rpCols").click();eq([b.$(".rp-scroll").classList.contains("all"),b.$("#rpCols").getAttribute("aria-expanded")],[true,"true"],"4.7.19: all columns shown on tap");b.$("#rpCols").click();eq(b.$(".rp-scroll").classList.contains("all"),false,"4.7.19: columns folded again");
 b.w.eval("App.offerUpdate();App.offerUpdate()");eq([b.$$("#updateBar").length,!!b.$("#updateBar button")],[1,true],"4.7.18: one update bar with its button");b.$("#updateBar").remove();
 b.w.matchMedia=undefined;go(b,"#settings/library");
 eq(b.errors,[],"no JS error (technician)");

@@ -519,7 +519,7 @@ const LeavePage = (() => {
         const strip = '<div class="lb-strip' + (noLeave ? " three" : "") + '">' + (noLeave ? "" :
             '<div class="lb-k"><small>' + E(t("lb.k.leave")) + "</small><b>" + E(b ? Utils.days(b.available) : "—") + "</b><span>" + E(b ? t("lb.k.leaveSub", { taken: Utils.days(b.taken) }) + (b.pending ? " · " + t("lb.k.leavePending", { n: Utils.days(b.pending) }) : "") + (b.carried ? " · " + t("leave.carriedDays") + " " + Utils.days(b.carried) : "") : t("leave.needHireDate")) + "</span></div>") +
             '<div class="lb-k"><small>' + E(t("lb.k.recover")) + '</small><b class="' + (avail < 0 ? "negative" : "") + '">' + E(H(avail)) + "</b><span>" + UI.nw(E(t("lb.k.recoverSub", { taken: H(r.taken), days: Utils.days(r.taken / D) }))) + "</span></div>" +
-            '<div class="lb-k pay"><small>' + E(t("lb.k.pay", wk)) + "</small><b>" + E(H(camp)) + "</b><span>" + UI.nw(E(t("lb.k.paySub", Object.assign({ left: H(left) }, wk)))) + "</span></div>" +
+            '<div class="lb-k pay"><small>' + E(t("lb.k.pay", wk)) + '</small><b class="' + (camp > 0.004 ? "" : "zero") + '">' + E(H(camp)) + "</b><span>" + UI.nw(E(t("lb.k.paySub", Object.assign({ left: H(left) }, wk)))) + "</span></div>" +
             '<div class="lb-k"><small>' + E(t("lb.k.progress")) + "</small><b>" + E(H(r.payInProgress)) + "</b><span>" + E(t("lb.k.progressSub")) + "</span></div></div>";
         if (opts && opts.stripOnly) return strip;
         const out = '<div class="lb-card"><h3>' + E(t("lb.out.title")) + "</h3><p>" + E(t("lb.out.sub", Object.assign({ day: H(D) }, wk))) + "</p>" +

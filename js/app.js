@@ -402,7 +402,17 @@ const App = (() => {
             let offered = false;
             navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadWorker && !offered) { offered = true; offerUpdate(); } });
             navigator.serviceWorker.register("sw.js").then(reg => {
-                document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+                const check = () => reg.update().catch(() => {});
+                /* 4.7.19: also when a new worker is found (installed while an old one controls the page), not only on controllerchange */
+                reg.addEventListener("updatefound", () => {
+                    const w = reg.installing;
+                    if (w) w.addEventListener("statechange", () => { if (w.state === "installed" && hadWorker && navigator.serviceWorker.controller) offerUpdate(); });
+                });
+                document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+                window.addEventListener("online", check);
+                window.addEventListener("focus", check);
+                setInterval(() => { if (document.visibilityState === "visible") check(); }, 5 * 60 * 1000);
+                check();
             }).catch(() => { /* offline mode unavailable, the app still works */ });
         }
     }

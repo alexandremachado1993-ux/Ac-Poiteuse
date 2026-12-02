@@ -1773,3 +1773,41 @@ html[data-theme="dark"] .lb-pill.i { background: rgba(59, 130, 246, .2); color: 
     #morePop .icon-button svg { flex: none; }
 }
 .more-pop { align-content: start; }
+
+/* 4.7.19: phone fixes after the second recording - no sideways overflow, no scrollbar gutter, tidy figures and filters */
+* { -webkit-tap-highlight-color: transparent; }
+.punch { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.punch .button { min-width: 0; }
+.lb-k b.zero { color: var(--ink); }
+.rp-cols { display: none; }
+@media (max-width: 899px) {
+    html, body, .main, .content { overflow-x: clip; }
+    * { scrollbar-width: none; }
+    *::-webkit-scrollbar { display: none; }
+    .timer-card.hero::after { opacity: .3; }
+    .punch .button { white-space: normal; line-height: 1.2; padding-inline: .6rem; }
+    #page-clock { padding-bottom: 1rem; }
+    .toast { padding: .55rem .7rem; width: calc(100vw - 1.5rem); }
+    .toast .toast-text { font-size: .8rem; }
+    .toast .button { min-height: 40px; padding: 0 .8rem; }
+}
+@media (max-width: 640px) {
+    .filters select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+    .filters > label { flex: 1 1 100%; min-width: 0; }
+    .split li { grid-template-columns: auto minmax(2.5rem, 1fr) auto; }
+    .split-name { min-width: 0; white-space: nowrap; }
+    .grid.cols-5 > .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .kpi .ot-cap, .hero-tile .ot-cap { font-size: .72rem; }
+    .lb-r .lb-pill { display: table; margin-top: .25rem; border-radius: 10px; }
+    .lib .chips { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+    .rp-cols { display: inline-flex; margin-top: .6rem; }
+    .rp-scroll:not(.all) table th:nth-child(4), .rp-scroll:not(.all) table td:nth-child(4),
+    .rp-scroll:not(.all) table th:nth-child(5), .rp-scroll:not(.all) table td:nth-child(5),
+    .rp-scroll:not(.all) table th:nth-child(n+7), .rp-scroll:not(.all) table td:nth-child(n+7) { display: none; }
+}
+
+/* 4.7.19: update bar - full width above the tab bar on a phone, one line */
+@media (max-width: 899px) {
+    .update-bar { left: .7rem; right: .7rem; transform: none; max-width: none; justify-content: space-between; }
+    .update-bar > span { flex: 1; min-width: 0; font-size: .9rem; line-height: 1.3; }
+}

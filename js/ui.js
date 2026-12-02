@@ -211,6 +211,8 @@ const UI = (() => {
             if (figure) figure.textContent = left ? " · " + left + " s" : "";
             if (bar) bar.style.width = (left / seconds * 100).toFixed(0) + "%";
         };
+        const tx = zone.querySelector(".toast-text");
+        if (tx) tx.addEventListener("click", () => { clearInterval(toastTimer); zone.innerHTML = ""; });
         const b = zone.querySelector("#toastAction");
         if (b) b.addEventListener("click", () => { clearInterval(toastTimer); zone.innerHTML = ""; if (onAction) onAction(); });
         update();
@@ -365,7 +367,7 @@ const UI = (() => {
     /* KPI tile (2.9: optional chart HTML on the right — ring or sparkline) */
     /* opts (4.7.14): { html: true } = the value is trusted HTML (overtime "before -> after"), { cap: "text" } = small legend under the label */
     /* 4.7.18: keeps "0 h 00", "0 h 00 (a) 25 %", "12,5 j" in one piece when a line wraps (display only: the text itself is unchanged) */
-    const nw = html => String(html).replace(/(\d+ h \d\d(?: \u00e0 \d+ %)?|\d+(?:,\d+)? j\b|\d+ %)/g, '<span class="nw">$1</span>');
+    const nw = html => String(html).replace(/((?:\+ )?\(?(?:\d+ h \d\d(?: \u00e0 \d+ %)?|\d+(?:,\d+)? j\b|\d+ %)\)?(?: \u00b7)?)/g, '<span class="nw">$1</span>');
 
     function kpi(label, value, iconName, kind, sub, chart, opts) {
         const o = opts || {};
