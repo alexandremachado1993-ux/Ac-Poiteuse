@@ -627,6 +627,10 @@ go(m,"#clock");eq(text(m,"#ckJournal").includes("Travail"),true,"v2 data visible
  eq(!!row&&row[1].includes("÷ 5")&&!ex.rules.some(r=>r[1].includes("÷ 7")),true,"reference: credited day = 39 h ÷ 5, Monday → Friday");
  b.w.eval('UI.applyTheme("dark")');eq(b.w.document.documentElement.dataset.theme,"dark","theme: dark forced without reading the stylesheet");
  b.w.eval('UI.applyTheme("light")');eq(b.w.document.documentElement.dataset.theme,"light","theme: light forced");
+ b3.w.eval("window.__bio=0;window.__st=QuickUnlock.state;QuickUnlock.state=id=>Object.assign({},window.__st(id),{bio:true});QuickUnlock.signInWithBio=async()=>{window.__bio++;return 'failed'}");
+ b3.$$("[data-user]").find(x=>x.textContent.includes("Alexandre")).click();await sleep(500);
+ eq([b3.w.__bio,!!b3.$("#lgBio")],[1,true],"4.7.20: fingerprint asked at once when the profile is chosen (button kept to retry)");
+ b3.w.eval("QuickUnlock.state=window.__st");b3.$("#lgBack").click();await sleep(10);
  b3.$$("[data-user]").find(x=>x.textContent.includes("Alexandre")).click();if(b3.$("#lgUsePassword"))b3.$("#lgUsePassword").click();   /* PIN set earlier: password screen */
  eq([b3.$$('input[type="password"]').length>0,b3.$$('input[type="password"][inputmode="numeric"]').length],[true,0],"password field: letters keyboard on phones");
  eq(b3.$$(".keypad .kp-key[data-key]").map(k=>k.textContent).join(""),"1234567890","keypad: digits 1 to 9 then 0");

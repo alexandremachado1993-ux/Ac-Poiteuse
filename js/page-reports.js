@@ -107,7 +107,7 @@ const ReportsPage = (() => {
         const parts = [["normal", "var(--chart-normal)"], ["ot25", "var(--chart-ot25)"], ["ot50", "var(--chart-ot50)"]];   /* 4.0: navy, warning, burgundy (style.css) */
         return '<div class="card"><div class="title-row"><h2>' + E(t("rep.chartTitle")) + '</h2><div class="legend" style="margin:0">' +
             parts.map(([k, c]) => '<span><i style="background:' + c + '"></i>' + E(t("rep." + k)) + "</span>").join("") + "</div></div>" +
-            '<div class="wk-bars" style="grid-template-columns:repeat(' + list.length + ',minmax(0,1fr))">' + list.map(r => {
+            '<div class="wk-bars' + (list.length > 8 ? " many" : "") + '" style="grid-template-columns:repeat(' + list.length + ',minmax(0,1fr))">' + list.map(r => {
                 const total = r.normal + r.ot25 + r.ot50;
                 return '<div class="wk-bar"><span class="wk-val">' + (total ? Utils.hours(total) : "—") + '</span><div class="wk-col" style="height:180px">' +
                     parts.map(([k, c]) => r[k] > 0 ? '<span style="height:' + (r[k] / max * 100).toFixed(1) + "%;background:" + c + '"></span>' : "").join("") +

@@ -655,7 +655,7 @@ const TRANSLATIONS = {
     "dash.state.leave": ["En congé", "On leave", "De vacaciones", "Im Urlaub"],
     "dash.state.off": ["Hors poste", "Off duty", "Fuera de servicio", "Nicht im Dienst"],
     "dash.week": ["Semaine en cours", "Current week", "Semana en curso", "Laufende Woche"],
-    "dash.weekSub": ["{done} sur {goal}", "{done} of {goal}", "{done} de {goal}", "{done} von {goal}"],
+    "dash.weekSub": ["{done} sur {goal}", "{done} of {goal}", "{done} de {goal}", "{done} von {goal}"],
     "dash.leaveSub": ["{pending} en attente", "{pending} pending", "{pending} pendientes", "{pending} ausstehend"],
     "dash.toRecover": ["Heures à récupérer", "Hours to recover", "Horas a recuperar", "Auszugleichende Stunden"],
     "dash.monthRecap": ["Récapitulatif de {month}", "{month} recap", "Resumen de {month}", "Übersicht {month}"],

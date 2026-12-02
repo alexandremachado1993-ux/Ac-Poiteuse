@@ -398,15 +398,16 @@ const App = (() => {
         if ("serviceWorker" in navigator && location.protocol !== "file:") {
             /* 4.7.18: the installed app used to keep running the old code with no message after a deployment. A new worker takes
                control by itself (skipWaiting + claim); when that happens on a page that already had a worker, the person is offered a reload. */
-            const hadWorker = !!navigator.serviceWorker.controller;
-            let offered = false;
-            navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadWorker && !offered) { offered = true; offerUpdate(); } });
+            /* 4.7.20: "had a worker" is tracked all along: a page opened right after a first install (no controller yet) used to
+               ignore the next real update, because the state was read only once at load */
+            let controlled = !!navigator.serviceWorker.controller;
+            navigator.serviceWorker.addEventListener("controllerchange", () => { if (controlled) offerUpdate(); controlled = true; });
             navigator.serviceWorker.register("sw.js").then(reg => {
                 const check = () => reg.update().catch(() => {});
                 /* 4.7.19: also when a new worker is found (installed while an old one controls the page), not only on controllerchange */
                 reg.addEventListener("updatefound", () => {
                     const w = reg.installing;
-                    if (w) w.addEventListener("statechange", () => { if (w.state === "installed" && hadWorker && navigator.serviceWorker.controller) offerUpdate(); });
+                    if (w) w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) offerUpdate(); });
                 });
                 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
                 window.addEventListener("online", check);

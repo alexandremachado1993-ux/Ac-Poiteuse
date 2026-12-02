@@ -146,7 +146,7 @@ const LoginPage = (() => {
         root.querySelectorAll("[data-user]").forEach(b => b.addEventListener("click", () => {
             const x = Store.user(b.dataset.user);
             if (!x.pinHash) { renderNewPassword(x); return; }
-            if (reduceMotion() || !b.querySelector(".avatar") || !b.animate) { renderSignIn(x); return; }
+            if (reduceMotion() || !b.querySelector(".avatar") || !b.animate) { renderSignIn(x, false, undefined, true); return; }
             /* 4.7.7: fade the others, then play the entry */
             const card = root.querySelector(".login-card").firstElementChild;
             const from = { rect: b.querySelector(".avatar").getBoundingClientRect(), height: card.offsetHeight };
@@ -194,19 +194,24 @@ const LoginPage = (() => {
     /* 3.3: fingerprint / face button (when activated on this device) */
     const bioButton = x => (QuickUnlock.state(x.id).bio ? '<div class="actions"><button type="button" class="button wide" id="lgBio">' + UI.icon("user") +
         E(t("quick.useBio")) + "</button></div>" : "");
-    function wireBio(x) {
+    function wireBio(x, auto) {
         const b = root.querySelector("#lgBio");
         if (!b) return;
-        b.addEventListener("click", async () => {
+        const run = async quiet => {
             b.disabled = true;
             const r = await QuickUnlock.signInWithBio(x.id);
+            if (!b.isConnected) return;   /* the person left this screen meanwhile */
             b.disabled = false;
-            if (r === "ok") onSignedIn(); else fail(r === "unavailable" ? "quick.bioNotHere" : "quick.bioFailedLogin");
-        });
+            if (r === "ok") onSignedIn();
+            else if (!quiet) fail(r === "unavailable" ? "quick.bioNotHere" : "quick.bioFailedLogin");
+        };
+        b.addEventListener("click", () => run(false));
+        /* 4.7.20: right after the profile is chosen, the fingerprint / face is asked at once (a cancel just leaves the PIN / password form) */
+        if (auto) setTimeout(() => { if (b.isConnected) run(true); }, 150);
     }
 
     /* 3.3: 4-digit PIN code (when chosen on this device); the password stays available */
-    function renderPin(x) {
+    function renderPin(x, auto) {
         root.innerHTML = frame('<form class="card" id="lgPinForm">' + pwHead(x) +
             "<label>" + E(t("quick.pin")) + '<input type="password" id="lgPin" class="pin-input" inputmode="numeric" pattern="[0-9]*" maxlength="' +
             QuickUnlock.PIN_LENGTH + '" autocomplete="off" required></label>' +
@@ -215,7 +220,7 @@ const LoginPage = (() => {
             '<p class="center"><button type="button" class="link" id="lgUsePassword">' + E(t("quick.usePassword")) + "</button></p>" + forgotLink() + backLink() + "</form>", true);
         wireBack();
         wireTouchKeyboard(root.querySelector("#lgPinForm"));
-        wireBio(x);
+        wireBio(x, auto);
         wireLanguage(() => renderPin(x));
         wireKeypad(root.querySelector("#lgPinForm"));
         wireForgot(x);
@@ -233,8 +238,9 @@ const LoginPage = (() => {
         setTimeout(() => field.focus(), 0);
     }
 
-    function renderSignIn(x, usePassword, from) {
-        if (!usePassword && QuickUnlock.state(x.id).pin) { renderPin(x); return; }
+    function renderSignIn(x, usePassword, from, auto) {
+        auto = !!from || !!auto;
+        if (!usePassword && QuickUnlock.state(x.id).pin) { renderPin(x, auto); return; }
         root.innerHTML = frame('<form class="card" id="lgForm">' + pwHead(x) + UI.usernameField(x.name) +
             passwordField("lgPassword", "login.password", "current-password") +
             '<p class="error" id="lgError"></p>' + keypadHtml() +
@@ -242,7 +248,7 @@ const LoginPage = (() => {
             (QuickUnlock.state(x.id).pin ? '<p class="center"><button type="button" class="link" id="lgUsePin">' + E(t("quick.usePin")) + "</button></p>" : "") +
             forgotLink() + backLink() + "</form>", !from);
         wireBack();
-        wireBio(x);
+        wireBio(x, auto && !usePassword);
         wireLanguage(() => renderSignIn(x, usePassword));
         wireKeypad(root.querySelector("#lgForm"));
         wireTouchKeyboard(root.querySelector("#lgForm"));

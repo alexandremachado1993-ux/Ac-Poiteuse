@@ -3,6 +3,20 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.20 — Update message fix + fingerprint at profile choice (02/12/2026)
+
+- **Update bar:** it was shown only when the page already had a service worker at load. A page opened right after a first install (or a reinstall) ignored the next real update. The state is now tracked all along, so any later deployment shows the bar. Tested with a real service worker: first visit, no reload, deployment, bar.
+- **Sign-in:** when the fingerprint / face is activated for a profile, it is asked at once when the profile is chosen (a cancel simply leaves the PIN / password form; the button stays to retry).
+- **Phone, found by walking every tab as technician, team lead and director:**
+  - tab rows no longer cut their last tab ("Bibliotheque", "Historique") - they wrap on two lines;
+  - "Nothing to pay for now" fills the whole table row (it was squeezed into a 90 px cell);
+  - the 12 month labels of the monthly chart no longer overlap;
+  - a long job title no longer runs over the card padding (Settings > Account);
+  - long buttons wrap inside their card (backup screen);
+  - team clockings: the week arrows stay on the title line, "Today" goes below;
+  - weekly tile: "0 h 00 sur 39 h 00" stays together.
+- sw.js cache acp-v86; tests: +1 check.
+
 ## 4.7.19 — Phone fixes after the second recording (02/12/2026)
 
 - **Clock (phone):** no more sideways overflow when "At work" (the decorative ring of the card stuck out of the screen; the page is now clipped, the Pause / Departure buttons share the width and may wrap).

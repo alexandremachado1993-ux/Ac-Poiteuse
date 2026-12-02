@@ -1811,3 +1811,16 @@ html[data-theme="dark"] .lb-pill.i { background: rgba(59, 130, 246, .2); color: 
     .update-bar { left: .7rem; right: .7rem; transform: none; max-width: none; justify-content: space-between; }
     .update-bar > span { flex: 1; min-width: 0; font-size: .9rem; line-height: 1.3; }
 }
+
+/* 4.7.20: tidy-ups found by walking every tab as manager / director on a phone */
+td.empty:not(.cal-cell), th.empty:not(.cal-cell) { display: table-cell; }
+.person > span { min-width: 0; overflow-wrap: anywhere; }
+.wk-bars.many .wk-day { font-size: .62rem; letter-spacing: -.02em; text-align: center; }
+.wk-bars.many .wk-val { display: none; }
+@media (max-width: 640px) {
+    .segmented { display: flex; flex-wrap: wrap; overflow: visible; }
+    .actions .button { max-width: 100%; white-space: normal; height: auto; min-height: 44px; text-align: left; }
+    .nav:has(> [data-nav="-1"]) { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5rem; }
+    .nav:has(> [data-nav="-1"]) > strong { text-align: center; }
+    .nav:has(> [data-nav="-1"]) > [data-nav="0"] { grid-column: 1 / -1; }
+}
