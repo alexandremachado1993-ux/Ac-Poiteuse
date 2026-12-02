@@ -5,7 +5,7 @@
    Strategy: app files served from the cache, updated in the
    background when the network is available.
    ============================================================= */
-const CACHE_VERSION = "acp-v90";
+const CACHE_VERSION = "acp-v91";
 const FILES = [
     "./", "index.html", "manifest.json", "css/style.css",
     "images/logo.png", "images/app-icon.svg", "images/icon-180.png", "images/icon-192.png", "images/icon-512.png",
@@ -18,8 +18,20 @@ const FILES = [
     "fonts/inter.woff2", "fonts/inter-tight.woff2"
 ];
 
+/* 4.7.25: files are downloaded one by one (fresh from the network) and the progress is posted to the open pages */
 self.addEventListener("install", e => {
-    e.waitUntil(caches.open(CACHE_VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+    e.waitUntil((async () => {
+        const c = await caches.open(CACHE_VERSION);
+        let done = 0;
+        const say = async () => (await self.clients.matchAll({ includeUncontrolled: true })).forEach(w => w.postMessage({ type: "mtk-progress", done, total: FILES.length }));
+        await Promise.all(FILES.map(async f => {
+            const r = await fetch(f, { cache: "reload" });
+            if (!r.ok) throw new Error(f);
+            await c.put(f, r);
+            done++; await say();
+        }));
+        await self.skipWaiting();
+    })());
 });
 
 self.addEventListener("activate", e => {

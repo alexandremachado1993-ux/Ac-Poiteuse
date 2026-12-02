@@ -15,7 +15,7 @@ const SettingsPage = (() => {
 
     const E = Utils.escape;
     const t = I18n.t;
-    const APP_VERSION = "4.7.24";
+    const APP_VERSION = "4.7.25";
     let root = null;
     let tab = "profile";
 
@@ -181,7 +181,7 @@ const SettingsPage = (() => {
         const q = s => zone.querySelector(s);
         q("#stUpdCheck").addEventListener("click", async () => {
             q("#stUpdMsg").textContent = "\u2026";
-            const r = await App.checkUpdate();
+            const r = await App.checkUpdate(true);
             q("#stUpdMsg").textContent = !r ? t("set.upd.fail") : r.newer ? t("set.upd.new", { v: r.latest }) : t("set.upd.ok", { v: r.running });
         });
         const state = () => {

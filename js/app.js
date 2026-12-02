@@ -395,6 +395,7 @@ const App = (() => {
         if (Auth.session()) enter();
         else showLogin();
 
+        { const v = mem(DONE_KEY); if (v) { mem(DONE_KEY, null); if (v === SettingsPage.APP_VERSION) updDone(v); } }
         if (location.protocol !== "file:") { watchVersion(); if (Store.settings().autoUpdate) setAutoUpdate(true); }
         if ("serviceWorker" in navigator && location.protocol !== "file:") {
             /* 4.7.18: the installed app used to keep running the old code with no message after a deployment. A new worker takes
@@ -429,20 +430,12 @@ const App = (() => {
         } catch (e) { return ""; }
     }
     /* "" = could not check; otherwise { running, latest, newer } (shows the bar when newer) */
-    async function checkUpdate() {
+    async function checkUpdate(force) {
         const latest = await latestVersion();
         if (!latest) return null;
         const running = SettingsPage.APP_VERSION, newer = latest !== running;
-        if (newer) offerUpdate();
+        if (newer) offerUpdate(latest, force);
         return { running, latest, newer };
-    }
-    /* Clears the offline copy and reloads: the next start downloads every file again */
-    async function applyUpdate() {
-        try {
-            if (navigator.serviceWorker) (await navigator.serviceWorker.getRegistrations()).forEach(r => r.unregister());
-            if (window.caches) (await caches.keys()).forEach(k => caches.delete(k));
-        } catch (e) { /* the reload below still happens */ }
-        location.reload();
     }
     /* 4.7.22: automatic search = background check by the service worker (where the phone allows it) + a note of the running version */
     async function setAutoUpdate(on) {
@@ -464,17 +457,96 @@ const App = (() => {
         setInterval(run, 5 * 60 * 1000);
     }
 
-    /* 4.7.18: "new version available" bar (stays until the person reloads, so a form being filled is never lost) */
-    function offerUpdate() {
-        if (document.getElementById("updateBar")) return;
-        const bar = document.createElement("div");
-        bar.id = "updateBar";
-        bar.className = "update-bar";
-        bar.setAttribute("role", "status");
-        bar.innerHTML = "<span>" + Utils.escape(t("app.upd.text")) + '</span><button type="button" class="button primary">' + Utils.escape(t("app.upd.go")) + "</button>";
-        bar.querySelector("button").addEventListener("click", applyUpdate);
-        document.body.appendChild(bar);
+    /* 4.7.25: centred "new version" window. "Later" keeps it quiet for 3 weeks, then it comes back as a reminder.
+       The download is done by the new service worker (it posts its progress); the old version stays in place until all files are in. */
+    const LATER_KEY = "mtkUpdLater", DONE_KEY = "mtkUpdated", REMIND_AFTER = 21 * 864e5;
+    const mem = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage refused: the window simply shows each time */ } return null; };
+    const E = x => Utils.escape(x);
+    let offering = false;
+
+    function updShow(icon, title, sub, body, cls, dismissible) {
+        let ov = document.getElementById("updateModal");
+        if (!ov) { ov = document.createElement("div"); ov.id = "updateModal"; ov.className = "upd-overlay"; document.body.appendChild(ov); }
+        ov.dataset.dismiss = dismissible ? "1" : "";
+        ov.innerHTML = '<div class="upd-card ' + cls + '" role="dialog" aria-modal="true" aria-live="polite"><div class="upd-head"><span class="upd-icon">' + UI.icon(icon) + "</span><div><b>" + E(title) +
+            "</b><small>" + E(sub) + "</small></div></div>" + body + "</div>";
+        return ov;
     }
+    function updClose(later) {
+        const ov = document.getElementById("updateModal");
+        if (ov) ov.remove();
+        if (later) mem(LATER_KEY, String(Date.now()));
+    }
+    function updOffer(latest, reminder) {
+        const ov = updShow(reminder ? "alert" : "download", t(reminder ? "app.upd.remindTitle" : "app.upd.title", { v: latest }), t(reminder ? "app.upd.remindSub" : "app.upd.sub", { v: latest }),
+            '<div class="upd-btns"><button type="button" class="button" data-upd="later">' + E(t("app.upd.later")) + '</button><button type="button" class="button primary" data-upd="go">' + E(t("app.upd.go")) + "</button></div>",
+            reminder ? "warn" : "", true);
+        ov.querySelector("[data-upd=later]").addEventListener("click", () => updClose(true));
+        ov.querySelector("[data-upd=go]").addEventListener("click", () => applyUpdate(latest));
+        ov.querySelector("[data-upd=go]").focus();
+    }
+    function updProgress(done, total) {
+        const ov = document.getElementById("updateModal");
+        if (!ov || !total) return;
+        const pct = Math.min(100, Math.round(done / total * 100));
+        ov.querySelector(".upd-bar i").style.width = pct + "%";
+        ov.querySelector(".upd-bar").classList.remove("ind");
+        ov.querySelector("[data-upd=pct]").textContent = pct + " %";
+        ov.querySelector("[data-upd=files]").textContent = t("app.upd.files", { n: done, total });
+    }
+    function updBusy() {
+        updShow("download", t("app.upd.doing"), t("app.upd.keepOpen"),
+            '<div class="upd-bar ind"><i></i></div><div class="upd-meta"><span>' + E(t("app.upd.dl")) + '</span><span><b data-upd="pct"></b> <span data-upd="files"></span></span></div>', "", false);
+    }
+    function updFail(latest) {
+        const ov = updShow("alert", t("app.upd.failTitle"), t("app.upd.fail"),
+            '<div class="upd-btns"><button type="button" class="button" data-upd="later">' + E(t("app.upd.later")) + '</button><button type="button" class="button primary" data-upd="go">' + E(t("app.upd.retry")) + "</button></div>", "warn", true);
+        ov.querySelector("[data-upd=later]").addEventListener("click", () => updClose(true));
+        ov.querySelector("[data-upd=go]").addEventListener("click", () => applyUpdate(latest));
+    }
+    /* After the reload: confirmation, closed by itself */
+    function updDone(v) {
+        const ov = updShow("check", t("app.upd.done"), t("app.upd.doneSub", { v }), "", "ok", true);
+        setTimeout(() => { if (document.getElementById("updateModal") === ov) updClose(false); }, 3000);
+    }
+    async function offerUpdate(latest, force) {
+        if (offering || document.getElementById("updateModal")) return;
+        if (!latest) {
+            offering = true;   /* two callers must not both wait for version.json and open two windows */
+            try { latest = await latestVersion(); } finally { offering = false; }
+            if (document.getElementById("updateModal")) return;
+        }
+        const later = Number(mem(LATER_KEY)) || 0, reminder = !!later && Date.now() - later >= REMIND_AFTER;
+        if (!latest || latest === SettingsPage.APP_VERSION || (later && !reminder && !force)) return;
+        updOffer(latest, reminder);
+    }
+    /* The new worker downloads every file (progress messages), then takes over; the page reloads on the new version. */
+    async function applyUpdate(latest) {
+        updBusy();
+        const sw = navigator.serviceWorker;
+        const onMsg = e => { const d = e.data || {}; if (d.type === "mtk-progress") updProgress(d.done, d.total); };
+        const finish = () => { mem(DONE_KEY, latest); mem(LATER_KEY, null); location.reload(); };
+        if (!sw) { finish(); return; }
+        sw.addEventListener("message", onMsg);
+        try {
+            const reg = await sw.getRegistration();
+            if (!reg) { finish(); return; }
+            await reg.update();
+            const w = reg.installing || reg.waiting;
+            if (w) await Promise.race([
+                new Promise((ok, ko) => { const st = () => { if (w.state === "activated") ok(); else if (w.state === "redundant") ko(new Error("redundant")); }; w.addEventListener("statechange", st); st(); }),
+                new Promise((ok, ko) => setTimeout(() => ko(new Error("timeout")), 30000))]);
+            finish();
+        } catch (e) {
+            /* silent worker (seen on some phones): last resort = clear the offline copy and reload, only when online */
+            if (e.message === "timeout" && navigator.onLine !== false) {
+                try { (await sw.getRegistrations()).forEach(r => r.unregister()); if (window.caches) (await caches.keys()).forEach(k => caches.delete(k)); } catch (x) { /* the reload still happens */ }
+                finish();
+            } else updFail(latest);
+        } finally { sw.removeEventListener("message", onMsg); }
+    }
+    document.addEventListener("keydown", ev => { const ov = document.getElementById("updateModal"); if (ev.key === "Escape" && ov && ov.dataset.dismiss) updClose(true); });
+    document.addEventListener("click", ev => { const ov = document.getElementById("updateModal"); if (ov && ev.target === ov && ov.dataset.dismiss) updClose(true); });
 
     document.addEventListener("DOMContentLoaded", init);
 

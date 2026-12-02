@@ -3,6 +3,13 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.25 — Centred update window with real progress (02/12/2026)
+- The "new version" bar at the bottom is replaced by a centred window: version number, "Later" and "Update".
+- While updating: progress bar with percentage and number of files (the service worker downloads the files one by one and posts its progress). The old version stays in place until every file is in; on failure the window says so and offers "Try again".
+- After the reload: "Update installed" confirmation, closed by itself after 3 seconds.
+- "Later" keeps the window quiet for 3 weeks, then a reminder comes back. Settings → Data → "Check for updates" always shows it.
+- Removed the old bar and its styles/texts. Note: the window itself exists from 4.7.25 on; moving from a previous version to 4.7.25 still uses the previous bar.
+
 ## 4.7.24 — Wide tables keep their sideways scroll (02/12/2026)
 - The "Month summary" and "My technicians" tables of the manager home are back to full columns with sideways scrolling (the 4.7.23 phone-only column hiding is removed, as decided).
 

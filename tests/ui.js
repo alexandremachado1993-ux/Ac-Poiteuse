@@ -196,14 +196,28 @@ go(b,"#leave");eq(!!b.$("#lvNew .plus-label"),true,"4.7.18: leave: full-width ne
 eq(b.w.eval('UI.nw("0 h 00 à 25 % · 12,5 j")'),'<span class="nw">0 h 00 à 25 % ·</span> <span class="nw">12,5 j</span>',"4.7.18: figures stay in one piece");
 eq(b.w.eval('UI.nw("+ 39 h 00 assimil\u00e9es \u00b7 pris (0 j)")'),'<span class="nw">+ 39 h 00</span> assimil\u00e9es \u00b7 pris <span class="nw">(0 j)</span>',"4.7.19: plus sign and brackets stay glued to the figure");
 go(b,"#reports");eq([!!b.$("#rpCols"),!!b.$(".rp-scroll")],[true,true],"4.7.19: reports: columns toggle on phones");b.$("#rpCols").click();eq([b.$(".rp-scroll").classList.contains("all"),b.$("#rpCols").getAttribute("aria-expanded")],[true,"true"],"4.7.19: all columns shown on tap");b.$("#rpCols").click();eq(b.$(".rp-scroll").classList.contains("all"),false,"4.7.19: columns folded again");
-{const fsx=require("fs"),pth=require("path");eq(JSON.parse(fsx.readFileSync(pth.join(__dirname,"..","version.json"),"utf8")).version,b.w.eval("SettingsPage.APP_VERSION"),"4.7.24: version.json matches the version shown");}
-b.w.fetch=async()=>({ok:true,json:async()=>({version:"9.9.9"})});{const r=await b.w.eval("App.checkUpdate()");eq([r.newer,r.latest,!!b.$("#updateBar")],[true,"9.9.9",true],"4.7.21: a newer version.json shows the update bar");}b.$("#updateBar").remove();
-b.w.fetch=async()=>({ok:true,json:async()=>({version:b.w.eval("SettingsPage.APP_VERSION")})});{const r=await b.w.eval("App.checkUpdate()");eq([r.newer,!!b.$("#updateBar")],[false,false],"4.7.21: same version, no bar");}
+{const fsx=require("fs"),pth=require("path");eq(JSON.parse(fsx.readFileSync(pth.join(__dirname,"..","version.json"),"utf8")).version,b.w.eval("SettingsPage.APP_VERSION"),"4.7.25: version.json matches the version shown");}
+b.w.fetch=async()=>({ok:true,json:async()=>({version:"9.9.9"})});{const r=await b.w.eval("App.checkUpdate()");eq([r.newer,r.latest,!!b.$("#updateModal")],[true,"9.9.9",true],"4.7.25: a newer version.json opens the update window");}b.$("#updateModal").remove();b.w.eval("document.getElementById('updateModal')||0");
+b.w.fetch=async()=>({ok:true,json:async()=>({version:b.w.eval("SettingsPage.APP_VERSION")})});{const r=await b.w.eval("App.checkUpdate()");eq([r.newer,!!b.$("#updateModal")],[false,false],"4.7.21: same version, no bar");}
 b.w.fetch=async()=>{throw new Error("offline")};eq(await b.w.eval("App.checkUpdate()"),null,"4.7.21: offline, no message");
 eq([b.$(".brand").getAttribute("href"),b.$(".topbar-home").getAttribute("href")],["#dashboard","#dashboard"],"4.7.22: both logos lead to the home page");
 {const css=require("fs").readFileSync(require("path").join(__dirname,"..","css","style.css"),"utf8");eq([css.includes("th.num { white-space: nowrap; }"),css.includes(".person > div { min-width: 0"),css.includes(".hero-info::after")],[true,true,true],"4.7.23: phone audit fixes present in the stylesheet");}
 {const h=b.w.location.hash;b.w.eval("SettingsPage.setTab('backup')");b.w.location.hash="#settings";await new Promise(r=>setTimeout(r,50));const cb=b.$("#stUpdAuto");eq([!!b.$("#stUpdCheck"),!!cb],[true,true],"4.7.22: Data tab has the update check and the automatic box");b.w.eval("SettingsPage.setTab('profile')");b.w.location.hash=h;await new Promise(r=>setTimeout(r,50));}
-b.w.eval("App.offerUpdate();App.offerUpdate()");eq([b.$$("#updateBar").length,!!b.$("#updateBar button")],[1,true],"4.7.18: one update bar with its button");b.$("#updateBar").remove();
+b.w.fetch=async()=>({ok:true,json:async()=>({version:"9.9.9"})});b.w.localStorage.removeItem("mtkUpdLater");b.w.eval("App.offerUpdate('9.9.9');App.offerUpdate('9.9.9')");
+eq([b.$$("#updateModal").length,!!b.$("#updateModal [data-upd=go]"),!!b.$("#updateModal [data-upd=later]"),b.$("#updateModal b").textContent.includes("9.9.9")],[1,true,true,true],"4.7.25: one centred window, with Later and Update, naming the version");
+b.$("#updateModal [data-upd=later]").click();eq([!!b.$("#updateModal"),!!b.w.localStorage.getItem("mtkUpdLater")],[false,true],"4.7.25: Later closes the window and remembers it");
+await b.w.eval("App.checkUpdate()");eq(!!b.$("#updateModal"),false,"4.7.25: quiet during the 3 weeks after Later");
+await b.w.eval("App.checkUpdate(true)");eq(!!b.$("#updateModal"),true,"4.7.25: the Settings button always shows it");b.$("#updateModal").remove();b.w.eval("App.offerUpdate");
+b.w.localStorage.setItem("mtkUpdLater",String(Date.now()-22*864e5));await b.w.eval("App.checkUpdate()");eq([!!b.$("#updateModal .upd-card.warn"),b.$("#updateModal b").textContent.includes("3 semaines")],[true,true],"4.7.25: after 3 weeks the reminder comes back");
+b.$("#updateModal").remove();
+{const ls={};const w=b.w;const worker={state:"installing",addEventListener:(k,f)=>{ls.st=f;}};const reg={update:async()=>{},installing:worker};
+ Object.defineProperty(w.navigator,"serviceWorker",{configurable:true,value:{getRegistration:async()=>reg,addEventListener:(k,f)=>{ls.msg=f;},removeEventListener:()=>{}}});
+ w.eval("App.offerUpdate('9.9.9',true)");const run=w.eval("App.applyUpdate('9.9.9')");await new Promise(r=>setTimeout(r,20));
+ eq(b.$("#updateModal").dataset.dismiss,"","4.7.25: not dismissible while downloading");
+ ls.msg({data:{type:"mtk-progress",done:65,total:101}});eq([b.$("#updateModal [data-upd=pct]").textContent,b.$("#updateModal .upd-bar i").style.width,b.$("#updateModal [data-upd=files]").textContent.includes("65 / 101")],["64 %","64%",true],"4.7.25: real progress shown");
+ worker.state="redundant";ls.st();await run;eq([b.$("#updateModal b").textContent,!!b.$("#updateModal [data-upd=go]")],["Mise à jour impossible",true],"4.7.25: a failed download shows the message and Retry, old version untouched");
+ b.$("#updateModal").remove();delete w.navigator.serviceWorker;}
+{const sw=require("fs").readFileSync(require("path").join(__dirname,"..","sw.js"),"utf8");eq([sw.includes('type: "mtk-progress"'),sw.includes('cache: "reload"'),sw.includes("c.addAll")],[true,true,false],"4.7.25: the worker downloads file by file and posts its progress");}
 b.w.matchMedia=undefined;go(b,"#settings/library");
 eq(b.errors,[],"no JS error (technician)");
 /* 3.1: the undo toast is built once — only its figure changes each second (it used to blink) */
