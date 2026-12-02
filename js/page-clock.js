@@ -180,9 +180,13 @@ const ClockPage = (() => {
             '<button type="button" class="icon-button' + (starred ? " star-on" : "") + '" id="ckStar" aria-pressed="' + !!starred + '" aria-label="' +
             E(t(starred ? "clock.unstar" : "clock.star")) + '"' + (context.clientId ? "" : " disabled") + ">" + UI.icon("star") + "</button></div>" +
             (favorites.length || recent.length ? '<div class="chips client-chips">' + favorites.map(id => chip(id, true)).join("") + recent.map(id => chip(id, false)).join("") + "</div>" : "") +
-            '<label style="margin-top:.6rem">' + E(t("clock.noteOptional")) + '<input type="text" id="ckNote" maxlength="200" value="' + E(context.note) + '"></label>' +
+            '<button type="button" class="note-add" id="ckNoteAdd">+ ' + E(t("clock.addNote")) + "</button>" +
+            '<label class="note-field" style="margin-top:.6rem">' + E(t("clock.noteOptional")) + '<input type="text" id="ckNote" maxlength="200" value="' + E(context.note) + '"></label>' +
             /* 4.7.1: only managers can add clients (Settings → Company → Clients) */
-            (clients.length ? "" : '<p class="info">' + E(t(Permissions.can("settings.manage") ? "clock.noClients" : "clock.noClientsTech")) + "</p>");
+            (clients.length ? "" : '<p class="info client-info' + (Permissions.can("settings.manage") ? "" : " tech") + '">' + E(t(Permissions.can("settings.manage") ? "clock.noClients" : "clock.noClientsTech")) + "</p>");
+        /* 4.7.18: on a phone the note field is folded behind "+ Add a note" (open as soon as there is a note) */
+        zone.classList.toggle("note-open", !!context.note);
+        zone.querySelector("#ckNoteAdd").addEventListener("click", () => { zone.classList.add("note-open"); zone.querySelector("#ckNote").focus(); });
 
         const clientSel = zone.querySelector("#ckClient");
         clientSel.addEventListener("change", () => {

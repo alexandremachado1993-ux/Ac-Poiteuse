@@ -54,6 +54,10 @@
                 <div class="tools">
                     <span id="connectionState" class="app-status compact" aria-live="polite"></span>
                     <button type="button" class="icon-button notif-mobile" id="notifButtonMobile"></button>
+                    <!-- 4.7.18: language, settings and sign-out live in one menu (fewer targets, no sign-out next to the gear) -->
+                    <button type="button" class="icon-button" id="moreMobile" aria-haspopup="true" aria-expanded="false" aria-controls="morePop" data-i18n-aria-label="app.more"></button>
+                </div>
+                <div class="more-pop" id="morePop" hidden>
                     <select class="language-select" id="languageSelectMobile" data-i18n-aria-label="app.language"></select>
                     <a class="icon-button" id="settingsMobile" href="#settings" data-i18n-aria-label="nav.settings"></a>
                     <button type="button" class="icon-button" id="signOutMobile" data-i18n-aria-label="common.signOut"></button>

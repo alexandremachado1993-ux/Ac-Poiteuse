@@ -78,14 +78,15 @@ const App = (() => {
         /* 4.7: phone bar without "Settings" (reached by the gear of the top bar) — five entries at most stay readable */
         $("bottomNav").innerHTML = links.filter(l => l.p !== "settings").map(l => '<a href="#' + l.p + '" data-page="' + l.p + '">' + UI.icon(ICONS[l.p]) +
             '<span class="long">' + Utils.escape(l.label) + '</span><span class="short">' + Utils.escape(shortOf(l.p)) + "</span></a>").join("");
-        $("settingsMobile").innerHTML = UI.icon("settings");
+        $("settingsMobile").innerHTML = UI.icon("settings") + "<span>" + Utils.escape(t("nav.settings")) + "</span>";
+        $("moreMobile").innerHTML = UI.icon("more");
         const me = Store.profile();
         $("sideUser").innerHTML = UI.avatar(me.name) + "<div>" + Utils.escape(me.name) + "<small>" +
             Utils.escape(me.jobTitle || t("role." + me.role)) + "</small></div>";
         themeLabel();
         $("signOutButton").innerHTML = UI.icon("logout") + "<span>" + Utils.escape(t("common.signOut")) + "</span>";
         $("userProfileLink").innerHTML = UI.icon("user") + "<span>" + Utils.escape(t("profile.title")) + "</span>";
-        $("signOutMobile").innerHTML = UI.icon("logout");
+        $("signOutMobile").innerHTML = UI.icon("logout") + "<span>" + Utils.escape(t("common.signOut")) + "</span>";
         navCounts();
     }
 
@@ -96,6 +97,21 @@ const App = (() => {
     }
 
     /* 4.0: user menu of the computer header (My profile, theme, Sign out) */
+    /* 4.7.18: phone "more" menu (language, settings, sign-out); closes on any outside tap, Escape, a choice or a page change */
+    function wireMoreMenu() {
+        const button = $("moreMobile"), pop = $("morePop");
+        const close = () => { pop.hidden = true; button.setAttribute("aria-expanded", "false"); };
+        button.addEventListener("click", ev => {
+            ev.stopPropagation();
+            pop.hidden = !pop.hidden;
+            button.setAttribute("aria-expanded", String(!pop.hidden));
+        });
+        pop.addEventListener("click", ev => { if (!ev.target.closest("select")) close(); });
+        document.addEventListener("click", ev => { if (!pop.hidden && !ev.target.closest("#morePop")) close(); });
+        document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !pop.hidden) { close(); button.focus(); } });
+        window.addEventListener("hashchange", close);
+    }
+
     function wireUserMenu() {
         const button = $("userMenuButton"), pop = $("userPop");
         $("themeButton").addEventListener("click", () => {
@@ -358,6 +374,7 @@ const App = (() => {
         $("notifButton").addEventListener("click", openNotifications);
         $("notifButtonMobile").addEventListener("click", openNotifications);
         wireUserMenu();
+        wireMoreMenu();
 
         ["pointerdown", "keydown", "touchstart", "wheel"].forEach(k => document.addEventListener(k, () => { lastActivity = Date.now(); }, { passive: true, capture: true }));
         document.addEventListener("click", ev => {
@@ -379,11 +396,30 @@ const App = (() => {
         else showLogin();
 
         if ("serviceWorker" in navigator && location.protocol !== "file:") {
-            navigator.serviceWorker.register("sw.js").catch(() => { /* offline mode unavailable, the app still works */ });
+            /* 4.7.18: the installed app used to keep running the old code with no message after a deployment. A new worker takes
+               control by itself (skipWaiting + claim); when that happens on a page that already had a worker, the person is offered a reload. */
+            const hadWorker = !!navigator.serviceWorker.controller;
+            let offered = false;
+            navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadWorker && !offered) { offered = true; offerUpdate(); } });
+            navigator.serviceWorker.register("sw.js").then(reg => {
+                document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+            }).catch(() => { /* offline mode unavailable, the app still works */ });
         }
+    }
+
+    /* 4.7.18: "new version available" bar (stays until the person reloads, so a form being filled is never lost) */
+    function offerUpdate() {
+        if (document.getElementById("updateBar")) return;
+        const bar = document.createElement("div");
+        bar.id = "updateBar";
+        bar.className = "update-bar";
+        bar.setAttribute("role", "status");
+        bar.innerHTML = "<span>" + Utils.escape(t("app.upd.text")) + '</span><button type="button" class="button primary">' + Utils.escape(t("app.upd.go")) + "</button>";
+        bar.querySelector("button").addEventListener("click", () => location.reload());
+        document.body.appendChild(bar);
     }
 
     document.addEventListener("DOMContentLoaded", init);
 
-    return { pagesOfUser, allowedPages, PINNED, applyDisplay, labelOf, show, setSub, signOut, refreshShell, buildNav };
+    return { pagesOfUser, allowedPages, PINNED, applyDisplay, labelOf, show, setSub, signOut, refreshShell, buildNav, offerUpdate };
 })();

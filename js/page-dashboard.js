@@ -556,8 +556,21 @@ const DashboardPage = (() => {
         /* team view for whoever follows a team (team lead, managers); personal view otherwise */
         if (Permissions.canAny(["employees.team.view", "timeclock.team.view", "employees.manage"])) renderTeam(); else renderTechnician();
         /* 4.9: "To get started" card (ticks itself), under the page title */
-        { const head = root.querySelector(".page-header"); if (head) head.insertAdjacentHTML("afterend", Welcome.startHtml()); else root.insertAdjacentHTML("afterbegin", Welcome.startHtml()); }
+        /* 4.7.18: on a phone the card comes AFTER the clock block and is folded to one line (the clock and "Clock in" come first) */
+        const phone = !!(window.matchMedia && matchMedia("(max-width: 899px)").matches);
+        const first = phone && !editing && root.querySelector(".dash-grid > .dash-item");
+        const startHtml = Welcome.startHtml();
+        if (first && startHtml) {
+            first.insertAdjacentHTML("afterend", '<div class="dash-item start-item">' + startHtml + "</div>");
+            const card = root.querySelector("#startCard");
+            card.classList.add("compact");
+            card.querySelector(".between").insertAdjacentHTML("beforeend", '<button type="button" class="start-toggle" aria-expanded="false">' + E(t("dash.seeAll")) + " &rsaquo;</button>");
+            card.querySelector(".start-toggle").addEventListener("click", ev => { const open = card.classList.toggle("open"); ev.currentTarget.setAttribute("aria-expanded", String(open)); });
+        } else { const head = root.querySelector(".page-header"); if (head) head.insertAdjacentHTML("afterend", startHtml); else root.insertAdjacentHTML("afterbegin", startHtml); }
         Welcome.wireStart(root, render);
+        /* 4.7.18: phone - "Customise" and the shortcuts go under the tiles (the clock block comes first) */
+        const acts = phone && !editing && root.querySelector(".page-header .actions");
+        if (acts) { const foot = document.createElement("div"); foot.className = "dash-foot"; foot.appendChild(acts); root.appendChild(foot); }
     }
 
     function init() {

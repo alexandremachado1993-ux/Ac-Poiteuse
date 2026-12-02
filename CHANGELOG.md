@@ -3,6 +3,17 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.18 — Mobile pass + update message (01/12/2026)
+
+- **Update message:** when a new version has been installed by the service worker, a bar "A new version is available - Update" stays at the bottom until the person reloads (no more reinstalling); the app also asks for an update each time it comes back to the foreground. Cache acp-v84.
+- **Top bar (phone):** language, settings and sign-out move into one "..." menu (closes on outside tap, Escape, a choice or a page change); the sign-out is no longer next to the gear.
+- **Home (phone):** clock block and "Clock in" first; the "To get started" card is folded to one line ("See all >"); "Customise" and shortcuts go under the tiles; tiles on two columns, twin counter side by side.
+- **Clock (phone):** the start button is kept above the tab bar while scrolling; the note is folded behind "+ Add a note"; the "no client" hint is hidden for technicians.
+- **Leave:** the round "+" becomes a full-width "New request" button on a phone; the four balance tiles have short titles with the qualifier below ("hors campagne", "campagne S23-S40 . reste ..."); the pills have dark-theme colours and wrap properly.
+- **Reports (phone):** period filters on a grid (year full width, from / to side by side), tiles on two columns, overtime tiles full width when they show "before -> after".
+- Figures such as "0 h 00", "0 h 00 a 25 %", "12,5 j" are no longer cut in the middle (display only, texts unchanged).
+- Reports: the help line now says "Settings -> Documents library" (it still said "Help -> Reading the report").
+
 ## 4.7.17 — Documents library: preview panel on computer, easy phone use (01/12/2026)
 
 - Computer (>= 900 px): list on the left, **preview panel** on the right (document content, "generated on demand", landscape box, Download / Print, or "Open the screen"). One click on a row selects it.

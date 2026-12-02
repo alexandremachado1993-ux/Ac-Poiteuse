@@ -28,6 +28,7 @@ const UI = (() => {
         team: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
         reports: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
         settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+        more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
         logout: '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
         plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
         minus: '<path d="M5 12h14"/>',
@@ -363,16 +364,19 @@ const UI = (() => {
 
     /* KPI tile (2.9: optional chart HTML on the right — ring or sparkline) */
     /* opts (4.7.14): { html: true } = the value is trusted HTML (overtime "before -> after"), { cap: "text" } = small legend under the label */
+    /* 4.7.18: keeps "0 h 00", "0 h 00 (a) 25 %", "12,5 j" in one piece when a line wraps (display only: the text itself is unchanged) */
+    const nw = html => String(html).replace(/(\d+ h \d\d(?: \u00e0 \d+ %)?|\d+(?:,\d+)? j\b|\d+ %)/g, '<span class="nw">$1</span>');
+
     function kpi(label, value, iconName, kind, sub, chart, opts) {
         const o = opts || {};
         return '<div class="kpi ' + (kind || "") + '"><div class="kpi-icon">' + icon(iconName) + '</div><div style="min-width:0"><span>' + E(label) + "</span>" +
-            (o.cap ? '<small class="ot-cap">' + E(o.cap) + "</small>" : "") + "<strong>" + (o.html ? value : E(value)) + "</strong>" + (sub ? "<small>" + E(sub) + "</small>" : "") + "</div>" + (chart || "") + "</div>";
+            (o.cap ? '<small class="ot-cap">' + E(o.cap) + "</small>" : "") + "<strong>" + (o.html ? value : E(value)) + "</strong>" + (sub ? "<small>" + nw(E(sub)) + "</small>" : "") + "</div>" + (chart || "") + "</div>";
     }
 
     /* 4.8: twin counter — two figures side by side in one tile: [[label, value, kind?, sub?], [...]] */
     function kpiPair(iconName, items) {
         return '<div class="kpi kpi-pair"><div class="kpi-icon">' + icon(iconName) + '</div><div class="pair">' + items.map(i =>
-            '<div class="' + (i[2] || "") + '"><span>' + E(i[0]) + "</span><strong>" + E(i[1]) + "</strong>" + (i[3] ? "<small>" + E(i[3]) + "</small>" : "") + "</div>").join('<i class="pair-sep" aria-hidden="true"></i>') + "</div></div>";
+            '<div class="' + (i[2] || "") + '"><span>' + E(i[0]) + "</span><strong>" + E(i[1]) + "</strong>" + (i[3] ? "<small>" + nw(E(i[3])) + "</small>" : "") + "</div>").join('<i class="pair-sep" aria-hidden="true"></i>') + "</div></div>";
     }
 
     /* Modal sheet (uses the existing <dialog id="sheet">) */
@@ -398,6 +402,6 @@ const UI = (() => {
         dlg => dlg.querySelectorAll("[data-fmt]").forEach(b => b.addEventListener("click", () => { closeSheet(); pick(b.dataset.fmt); })));
     }
 
-    return { askFormat, icon, avatar, who, applyTheme, applyMenuSide, badge, STATUS_KIND, LEAVE_TYPE_KEYS, tabs, onTabs, fadeIn, pageHeader, kpi, kpiPair, openSheet, closeSheet,
+    return { nw, askFormat, icon, avatar, who, applyTheme, applyMenuSide, badge, STATUS_KIND, LEAVE_TYPE_KEYS, tabs, onTabs, fadeIn, pageHeader, kpi, kpiPair, openSheet, closeSheet,
         activityIcon, ring, spark, avatarStatus, pill, weekBars, weekLegend, toast, PERSON_STATES, personState, nameOf, passwordField, usernameField, lastPunch, punchLine };
 })();

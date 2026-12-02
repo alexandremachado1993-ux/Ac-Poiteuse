@@ -518,8 +518,8 @@ const LeavePage = (() => {
         const noLeave = !!(opts && opts.noLeave);
         const strip = '<div class="lb-strip' + (noLeave ? " three" : "") + '">' + (noLeave ? "" :
             '<div class="lb-k"><small>' + E(t("lb.k.leave")) + "</small><b>" + E(b ? Utils.days(b.available) : "—") + "</b><span>" + E(b ? t("lb.k.leaveSub", { taken: Utils.days(b.taken) }) + (b.pending ? " · " + t("lb.k.leavePending", { n: Utils.days(b.pending) }) : "") + (b.carried ? " · " + t("leave.carriedDays") + " " + Utils.days(b.carried) : "") : t("leave.needHireDate")) + "</span></div>") +
-            '<div class="lb-k"><small>' + E(t("lb.k.recover")) + '</small><b class="' + (avail < 0 ? "negative" : "") + '">' + E(H(avail)) + "</b><span>" + E(t("lb.k.recoverSub", { taken: H(r.taken), days: Utils.days(r.taken / D) })) + "</span></div>" +
-            '<div class="lb-k pay"><small>' + E(t("lb.k.pay", wk)) + "</small><b>" + E(H(camp)) + "</b><span>" + E(t("lb.k.paySub", { left: H(left) })) + "</span></div>" +
+            '<div class="lb-k"><small>' + E(t("lb.k.recover")) + '</small><b class="' + (avail < 0 ? "negative" : "") + '">' + E(H(avail)) + "</b><span>" + UI.nw(E(t("lb.k.recoverSub", { taken: H(r.taken), days: Utils.days(r.taken / D) }))) + "</span></div>" +
+            '<div class="lb-k pay"><small>' + E(t("lb.k.pay", wk)) + "</small><b>" + E(H(camp)) + "</b><span>" + UI.nw(E(t("lb.k.paySub", Object.assign({ left: H(left) }, wk)))) + "</span></div>" +
             '<div class="lb-k"><small>' + E(t("lb.k.progress")) + "</small><b>" + E(H(r.payInProgress)) + "</b><span>" + E(t("lb.k.progressSub")) + "</span></div></div>";
         if (opts && opts.stripOnly) return strip;
         const out = '<div class="lb-card"><h3>' + E(t("lb.out.title")) + "</h3><p>" + E(t("lb.out.sub", Object.assign({ day: H(D) }, wk))) + "</p>" +
@@ -795,7 +795,7 @@ const LeavePage = (() => {
         /* 4.1.4: the "+" sits at the end of the tab line (no line of its own) */
         root.innerHTML = UI.pageHeader(t("nav.leave"), t(seesTeam() ? "cal.subtitleAdmin" : "cal.subtitle")) +
             '<div class="tab-row">' + UI.tabs(tabsOf(), st.tab, "leave") +
-            (canNew ? '<button type="button" class="button primary plus-only" id="lvNew" aria-label="' + E(t("leave.newRequest")) + '" title="' + E(t("leave.newRequest")) + '">' + UI.icon("plus") + "</button>" : "") +
+            (canNew ? '<button type="button" class="button primary plus-only" id="lvNew" aria-label="' + E(t("leave.newRequest")) + '" title="' + E(t("leave.newRequest")) + '">' + UI.icon("plus") + '<span class="plus-label">' + E(t("leave.newRequest")) + "</span></button>" : "") +
             "</div>" + '<div id="lvBody"></div>';
         if (canNew) root.querySelector("#lvNew").addEventListener("click", openNewRequest);
         UI.onTabs(root, "leave", k => { st.tab = k; st.msg = null; App.setSub("leave", k); render(); UI.fadeIn(root.querySelector("#lvBody")); });
