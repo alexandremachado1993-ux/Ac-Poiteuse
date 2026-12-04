@@ -361,12 +361,15 @@ b.$('[data-tabs="leave"] [data-tab="balances"]').click();eq(text(b,"#page-leave"
 // team
 go(b,"#team/people");eq(b.$$("#page-team tr[data-open]").length,5,"team list");
 b.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Alexandre")).click();
-eq(text(b,"#page-team").includes("Feuille de temps"),true,"individual file with timesheet");
+eq(["Résumé","Pointages","Paiement","Fiche et contrat"].every(l=>text(b,'#page-team [data-tabs="teamFile"]').includes(l)),true,"4.7.27: file tabs for the director");
+eq(text(b,"#page-team").includes("campagne S"+b.w.Store.org().paidOvertimeFromWeek),true,"4.7.27: campaign weeks resolved in the summary");
+b.$('[data-tabs="teamFile"] [data-tab="pay"]').click();eq(!!b.$("#page-team [data-pay]")||text(b,"#page-team").includes("Rien à payer"),true,"4.7.27: payment tab");
+b.$('[data-tabs="teamFile"] [data-tab="sheet"]').click();eq(!!b.$("#tmSheet"),true,"individual file with timesheet");
 // 06/11/2026: the manager imports and CORRECTS in the technician's file
 // 06/11/2026: the DIRECTOR consults; the QUALITY MANAGER imports and corrects
 eq(!!b.$("#tmSheet [data-act='import']"),true,"4.1.6: director may import and correct in the technician's file");
 const jerId=b.w.Store.currentUserId(),yannId=b.w.Store.users().find(u=>u.role==="quality").id;
-b.w.Store.setCurrentUser(yannId);go(b,"#dashboard");go(b,"#team/people");{const r=b.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien"));if(r) r.click();}
+b.w.Store.setCurrentUser(yannId);go(b,"#dashboard");go(b,"#team/people");{const r=b.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien"));if(r) r.click();}{const tb=b.$('[data-tabs="teamFile"] [data-tab="sheet"]');if(tb)tb.click();}
 eq(!!b.$("#tmSheet [data-act='import']"),true,"quality manager: import from the technician's file");
 /* 4.5.1: Excel register — pre-validation (nothing written), then the sentence kept on the sheet */
 {const W=b.w,X=W.eval("XlsxReader"),dam=W.Store.users().find(u=>u.name==="Damien Morvan").id;
@@ -389,7 +392,7 @@ const before=W.Store.withUser(dam,()=>W.Store.entries().length);
  
  const last=text(b,"#tmSheet .reg-last");
  eq(last.includes("Dernier import Excel")&&last.includes("Yann")&&last.includes("2 journée(s) du 12/10/2026 au 13/10/2026 (17 h 00)")&&last.includes("1 jour(s) de récupération"),true,"4.5.1: sentence describing the import");
- go(b,"#dashboard");go(b,"#team/people");{const r=b.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien"));if(r) r.click();}
+ go(b,"#dashboard");go(b,"#team/people");{const r=b.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien"));if(r) r.click();}{const tb=b.$('[data-tabs="teamFile"] [data-tab="sheet"]');if(tb)tb.click();}
  eq(text(b,"#tmSheet .reg-last").includes("Dernier import Excel"),true,"4.5.1: the sentence stays after leaving the page");
  send();await sleep(30);eq(text(b,"#tmSheet .reg-preview").includes("Rien de nouveau"),true,"4.5.1: re-import: nothing new");
  eq(!!b.$("#tmSheet [data-act='sheetImport'][disabled]"),true,"4.5.1: nothing to validate");
@@ -427,12 +430,12 @@ const before=W.Store.withUser(dam,()=>W.Store.entries().length);
  eq(W.Store.entries().length,0,"the manager's own data untouched");
  eq(W.Store.auditQuery({action:"timesheet.corrected"})[0].reason,"departure time forgotten","correction traced with its reason");
  W.Store.setCurrentUser(dam);eq(W.Store.notifications().some(n=>n.type==="timesheet.corrected"),true,"Damien notified");W.Store.setCurrentUser(me);}
-b.w.Store.setCurrentUser(jerId);go(b,"#dashboard");go(b,"#team/people");{const r=b.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien"));if(r) r.click();}
+b.w.Store.setCurrentUser(jerId);go(b,"#dashboard");go(b,"#team/people");{const r=b.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien"));if(r) r.click();}{const tb=b.$('[data-tabs="teamFile"] [data-tab="sheet"]');if(tb)tb.click();}
 {const pt=b.$('[data-tabs="teamFile"] [data-tab="info"]');if(pt) pt.click();}const job=b.$('[data-field="jobTitle"]');job.value="Technicien sertisseur";job.dispatchEvent(new b.w.Event("change"));
 eq(b.w.Store.users().find(u=>u.name==="Damien Morvan").jobTitle,"Technicien sertisseur","job title saved (file opened from the list)");
 b.$("#tmBack").click();b.$("#tmNew").click();b.$("#nuName").value="Nouveau Tech";b.$("#nuJob").value="Monteur";b.$("#nuCreate").click();
 eq(b.w.Store.users().some(u=>u.name==="Nouveau Tech"&&u.jobTitle==="Monteur"),true,"new employee");
-b.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien")).click();
+b.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien")).click();{const tb=b.$('[data-tabs="teamFile"] [data-tab="sheet"]');if(tb)tb.click();}
 b.$('[data-tabs="teamFile"] [data-tab="info"]').click();const act=b.$('[data-field="active"]');act.checked=false;act.dispatchEvent(new b.w.Event("change"));eq(b.w.Store.user(damien).accountStatus,"disabled","deactivated (accountStatus, 2.8)");
 // reports admin
 go(b,"#reports");eq(b.$('#rpWho [data-who="all"]').getAttribute("aria-pressed"),"true","whole team by default");
@@ -508,7 +511,7 @@ eq(b.errors,[],"no JS error (admin)");
  eq(text(e,'[data-tabs="status"] [data-tab="decide"]'),"À décider","queue emptied");
  e.$('[data-tabs="leave"] [data-tab="balances"]').click();{const bt=text(e,"#page-leave");eq([bt.includes("Alexandre Machado"),bt.includes("Damien Morvan"),bt.includes("Yann"),bt.includes("Jérémie")],[true,true,false,false],"team balances: his technicians only, never his superiors");}
  go(e,"#team/people");eq(e.$$("#page-team tr[data-open]").map(x=>x.textContent).some(t=>t.includes("Alexandre"))&&!e.$("#tmNew"),true,"team lead: team visible, no account creation");
- e.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Alexandre")).click();
+ e.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Alexandre")).click();{const tb=e.$('[data-tabs="teamFile"] [data-tab="sheet"]');if(tb)tb.click();}
  {const pt=e.$('[data-tabs="teamFile"] [data-tab="info"]');if(pt) pt.click();}eq(e.$('[data-field="jobTitle"]').disabled,true,"team lead: read-only file");
  go(e,"#settings");eq(e.$$('[data-tabs="settings"] [data-tab]').map(x=>x.dataset.tab).includes("rules"),false,"team lead: no team rules");
  eq(e.errors,[],"no JS error (team lead)");}
@@ -549,7 +552,7 @@ eq(b.errors,[],"no JS error (admin)");
  // sections + team file
  go(y,"#settings/sections");y.$("#secNew").value="Centre";y.$("#secAdd").click();
  eq(y.w.Store.sections().map(x=>x.name),["Nord","Sud","Centre"],"section added from the screen");
- go(y,"#team/people");y.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien")).click();
+ go(y,"#team/people");y.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Damien")).click();{const tb=y.$('[data-tabs="teamFile"] [data-tab="sheet"]');if(tb)tb.click();}
  {const pt=y.$('[data-tabs="teamFile"] [data-tab="info"]');if(pt) pt.click();}const cen=y.w.Store.sections().find(x=>x.name==="Centre").id;y.$('[data-sec="'+cen+'"]').checked=true;y.$('[data-sec="'+cen+'"]').dispatchEvent(new y.w.Event("change"));
  eq(y.w.Store.users().find(u=>u.name==="Damien Morvan").sectionIds,["sec-nord",cen],"section assigned in the file");
  // backup: test on a copy, nothing written
@@ -621,9 +624,18 @@ eq(b.errors,[],"no JS error (admin)");
  eq(text(j,"#page-dashboard").includes("Semaine à verrouiller"),true,"director dashboard: week to lock in the inbox");
  j.$("[data-week]").click();j.$('[data-wd="lock:lock"]').click();
  const l=j.w.Store.weekValidation(al,prev.year,prev.week);eq([l.status,l.lockedBy===j.w.Store.currentUserId()],["locked",true],"locked by the director from his dashboard");
- go(j,"#team/people");j.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Alexandre")).click();
+ go(j,"#team/people");j.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Alexandre")).click();{const tb=j.$('[data-tabs="teamFile"] [data-tab="sheet"]');if(tb)tb.click();}
  j.$('[data-tabs="teamFile"] [data-tab="info"]').click();{const tx=text(j,"#page-team");eq([tx.includes("Taux horaire brut"),tx.includes("Documents du contrat")],[true,true],"4.8 director: gross rate and contract documents on the profile");}
+ go(j,"#team/people");j.$$("#page-team tr[data-open]").find(x=>x.textContent.includes("Enrique")).click();{const tx=text(j,"#page-team");eq([tx.includes("Taux horaire"),tx.includes("Objectif"),tx.includes("Accorder un droit"),tx.includes("date de fin"),!j.$('[data-tabs="teamFile"]')],[false,false,true,true,true],"4.7.27: a manager's file has no contract/rate and offers the temporary delegation");}
  go(j,"#leave");j.$('[data-tabs="leave"] [data-tab="balances"]').click();{const lt=text(j,"#page-leave");eq([lt.includes("Feuille de paiement"),lt.includes("Reste à payer")],[true,true],"4.8 director: payment sheet computed on opening");}
+ {const btns=j.$$("[data-pay]");eq(btns.length>0,true,"4.7.26 payment page: a Pay… button per line to settle");
+  if(btns.length){const [uid,kind]=btns[0].dataset.pay.split("|");const left=j.w.Store.withUser(uid,()=>j.w.Hours.recoveryBalance());const due=(kind==="sunday"?left.sundayPremium:left.toPay)||0,paid=(left.paid&&left.paid[kind])||0;
+   btns[0].click();const inp=j.$("#payHours");eq(inp&&inp.value,j.w.Utils.hours(due-paid),"4.7.26 payment window: pre-filled with what is left");
+   inp.value="163.53";inp.dispatchEvent(new j.w.Event("input",{bubbles:true}));eq(j.$("#payPreview").textContent.includes("163 h 32"),true,"4.7.26 163.53 is read as decimal and shown as 163 h 32 before saving");
+   inp.value="abc";inp.dispatchEvent(new j.w.Event("input",{bubbles:true}));eq(j.$("#paySave").disabled,true,"4.7.26 unreadable entry: save disabled");
+   const before=j.w.Store.paidTotals(uid)[kind];inp.value="1h30";inp.dispatchEvent(new j.w.Event("input",{bubbles:true}));j.$("#paySave").click();
+   eq(Math.round((j.w.Store.paidTotals(uid)[kind]-before)*100)/100,1.5,"4.7.26 payment window: 1h30 recorded as 1.5 h");}
+  eq(text(j,"#page-leave").includes("Montant brut"),true,"4.7.26 the payment sheet says GROSS amounts");}
  eq(j.errors,[],"no JS error (2.9 director)");}
 // ================= deactivated hidden =================
 const b3=build("fr-FR",storageOf(b.w));await sleep(50);eq(b3.$$("[data-user]").some(x=>x.textContent.includes("Damien")),false,"deactivated hidden");

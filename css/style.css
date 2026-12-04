@@ -1856,3 +1856,29 @@ th.num { white-space: nowrap; }
 .upd-meta { display: flex; justify-content: space-between; gap: .6rem; margin-top: .5rem; font-size: .8125rem; color: #B8C2D3; }
 .upd-meta b { color: #fff; }
 @media (prefers-reduced-motion: reduce) { .upd-bar.ind i { animation: none; } }
+
+/* 4.7.26: payment page (totals strip, cards, payment window) */
+.pay-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.pay-k { border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .9rem; background: var(--surface); }
+.pay-k small { display: block; color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
+.pay-k b { display: block; font-size: 1.35rem; margin-top: .15rem; }
+.pay-k span { color: var(--muted); font-size: .78rem; }
+.pay-who { display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; }
+.pay-who small { display: block; color: var(--muted); font-size: .78rem; }
+.pay-row { padding: .75rem 0; border-top: 1px solid var(--border-soft); }
+.pay-row:first-child { border-top: 0; }
+.pay-nums { display: flex; gap: 1.2rem; margin: .1rem 0 .2rem; font-size: .78rem; color: var(--muted); }
+.pay-nums b { display: block; font-size: .95rem; color: var(--ink); }
+.pay-field { display: flex; align-items: center; justify-content: space-between; gap: .6rem; border: 2px solid var(--brand); border-radius: 12px; padding: .2rem .8rem; margin: .3rem 0 .5rem; }
+.pay-field input { border: 0; outline: 0; background: transparent; font: inherit; font-size: 1.35rem; font-weight: 700; color: inherit; min-width: 0; width: 100%; padding: .4rem 0; }
+.pay-field span { flex: none; color: var(--muted); font-size: .78rem; }
+.pay-chips { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .4rem; }
+.pay-preview { display: grid; grid-template-columns: 1fr auto; gap: .35rem .8rem; padding: .75rem .9rem; margin: .4rem 0 .8rem; border-radius: 12px; background: var(--surface-2); font-size: .9rem; }
+.pay-preview b { text-align: right; }
+.pay-preview .big { margin-top: .2rem; padding-top: .45rem; border-top: 1px solid var(--border); font-size: 1rem; }
+.pay-gross { font-weight: 700; color: var(--brand); }
+#sheet .pay-field input { border: 0; box-shadow: none; background: transparent; padding: .4rem 0; }
+#sheet .pay-field input:focus { outline: 0; box-shadow: none; }
+#sheet .actions { margin-top: var(--s-4); }
+.pay-over { grid-column: 1 / -1; font-size: .82rem; }
+.pay-row > .button { justify-self: start; margin-top: .4rem; }

@@ -54,6 +54,20 @@ const Utils = (() => {
         return hm(h * 3600000);
     }
 
+    /* 4.7.26: typed hours → decimal hours, or null. Accepts "163 h 53", "163h53", "163:53", "163h", "163,88", "163.88", "-4h30".
+       A comma or a dot is ALWAYS a decimal separator ("163.53" = 163,53 h = 163 h 32), never hours.minutes. */
+    function parseHours(text) {
+        const s = String(text == null ? "" : text).trim().toLowerCase().replace(/\u2212/g, "-").replace(/\s+/g, "");
+        let m = /^([+-]?)(\d+)(?:h|:)(\d{0,2})(?:min|m)?$/.exec(s);
+        if (m) {
+            const min = m[3] === "" ? 0 : Number(m[3]);
+            if (min > 59) return null;
+            return (m[1] === "-" ? -1 : 1) * (Number(m[2]) + min / 60);
+        }
+        m = /^([+-]?\d+(?:[.,]\d+)?)h?$/.exec(s);
+        return m ? Number(m[1].replace(",", ".")) : null;
+    }
+
     /* Duration in ms → "03:42:17" */
     function stopwatch(ms) {
         const s = Math.max(0, Math.floor(ms / 1000));
@@ -233,7 +247,7 @@ const Utils = (() => {
 
     return {
         pad, isoLocal, localDate, utcDate, addDays, timestamp,
-        hm, hours, stopwatch, clock, dateDmy, dayName, longDate, monthName, dateTime, days, printHtml,
+        hm, hours, parseHours, stopwatch, clock, dateDmy, dayName, longDate, monthName, dateTime, days, printHtml,
         escape, simplify, uid, download, readText, parseCsv, toCsv, parseDate, parseTime, vibrate
     };
 })();

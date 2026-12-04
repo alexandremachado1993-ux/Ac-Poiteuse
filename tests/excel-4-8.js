@@ -102,19 +102,22 @@ const notif=(who,type)=>{const k=S.currentUserId();S.setCurrentUser(who);const n
 /* ---- payment of due hours: the director records, the others only read the totals ---- */
 {const {M:N}=load();const T=N.Store,P=N.Permissions;
  const i=n=>T.users().find(u=>u.name===n).id;const a=i("Alexandre Machado"),e=i("Enrique Soler"),y=i("Yann Lefloc'h"),j=i("Jérémie Augé");
- eq([j,y,e,a].map(w=>P.has(w,"hours.payment.manage")),[true,false,false,false],"hours.payment.manage: director only");
- T.setCurrentUser(y);eq(T.addPayment(a,"sunday",10,""),"forbidden","quality manager: a payment is refused");
+ eq([j,y,e,a].map(w=>P.has(w,"hours.payment.manage")),[true,true,false,false],"hours.payment.manage: director and quality manager (4.7.26), not the team lead nor the technician");
+ T.setCurrentUser(e);eq(T.addPayment(a,"sunday",10,""),"forbidden","team lead: a payment is refused");
  T.setCurrentUser(j);eq([T.addPayment(a,"sunday",10,""),T.addPayment(a,"sunday",14,"nov"),T.addPayment(a,"nope",1,""),T.addPayment(a,"campaign",0,"")],[true,true,"badHours","badHours"],"director: payments recorded, invalid ones refused");
  eq([T.paidTotals(a).sunday,T.paidTotals(a).campaign],[24,0],"totals add up");
- T.setCurrentUser(y);eq([T.paidTotals(a).sunday,T.payments(a).length],[24,0],"others: totals yes, detail no");
+ T.setCurrentUser(e);eq([T.paidTotals(a).sunday,T.payments(a).length],[24,0],"team lead: totals yes, detail no");
+ T.setCurrentUser(y);eq([T.paidTotals(a).sunday,T.payments(a).length],[24,2],"quality manager: totals and detail like the director");
  T.setCurrentUser(a);eq([T.paidTotals().sunday,T.payments().length,T.notifications().filter(x=>x.type==="pay.recorded.sunday").length],[24,0,2],"technician: sees the totals and is notified, no detail");
- T.setCurrentUser(j);const id=T.payments(a)[0].id;eq([T.removePayment(id),T.paidTotals(a).sunday>=10],[true,true],"director cancels a payment");}
+ T.setCurrentUser(j);const id=T.payments(a)[0].id;eq([T.removePayment(id),T.paidTotals(a).sunday>=10],[true,true],"director cancels a payment");
+ T.setCurrentUser(y);eq(T.addPayment(a,"campaign",3.5,"yann"),true,"quality manager records a payment like the director");
+ {const U=N.Utils;eq(["163 h 53","163h53","163:53","163,88","163.53","-4h30","4h75","abc"].map(x=>U.parseHours(x)===null?null:Math.round(U.parseHours(x)*1000)/1000),[163.883,163.883,163.883,163.88,163.53,-4.5,null,null],"parseHours: h:mm, hMM, decimal; a dot is a decimal (163.53 = 163 h 32)");}}
 /* ---- payment sheet: only the hourly rate is typed ---- */
 {const {M:N}=load();const T=N.Store,V=N.Utils,Hh=N.Hours,PS=N.PaySheet;
- const i=n=>T.users().find(u=>u.name===n).id;const a=i("Alexandre Machado"),y=i("Yann Lefloc'h"),j=i("Jérémie Augé");
+ const i=n=>T.users().find(u=>u.name===n).id;const a=i("Alexandre Machado"),e=i("Enrique Soler"),y=i("Yann Lefloc'h"),j=i("Jérémie Augé");
  T.setCurrentUser("");const add=(iso,f,t2)=>T.withUser(a,()=>T.addEntry({category:"work",start:V.timestamp(iso,f),end:V.timestamp(iso,t2)}));
  ["2026-07-20","2026-07-21","2026-07-22","2026-07-23","2026-07-24"].forEach(d=>add(d,"07:00","19:00"));add("2026-07-26","08:00","13:00");   /* week 30 (campaign) + a Sunday */
- T.setCurrentUser(y);eq([T.setHourlyRate(a,"20"),Object.keys(T.hourlyRates()).length],["forbidden",0],"quality manager: no rate");
+ T.setCurrentUser(e);eq([T.setHourlyRate(a,"20"),Object.keys(T.hourlyRates()).length],["forbidden",0],"team lead: no rate");
  T.setCurrentUser(j);eq([T.setHourlyRate(a,"21,5"),T.setHourlyRate(a,"abc"),T.rateOn(a,"2026-11-26")],[true,"badRate",21.5],"director: rate saved, invalid refused");
  T.setCurrentUser(a);eq(Object.keys(T.hourlyRates()).length,0,"the technician cannot read any rate");T.setCurrentUser(j);
  /* 4.9: a paid week counts once LOCKED (technician sent → team lead validated → quality / director locked) */
@@ -147,7 +150,8 @@ const notif=(who,type)=>{const k=S.currentUserId();S.setCurrentUser(who);const n
  const i=n=>T.users().find(u=>u.name===n).id;const a=i("Alexandre Machado"),e=i("Enrique Soler"),y=i("Yann Lefloc'h"),j=i("Jérémie Augé");
  T.setCurrentUser(j);eq([T.setRates(a,[{from:"2026-05-04",rate:"20"},{from:"2026-09-01",rate:"21,5"}]),T.rateOn(a,"2026-08-31"),T.rateOn(a,"2026-09-01"),T.rateOn(a,"2026-01-01")],[true,20,21.5,20],"rate follows the contract line date (before the first line: the first rate)");
  eq(T.setRates(a,[{from:"2026-05-04",rate:"-3"}]),"badRate","invalid rate refused");
- T.setCurrentUser(y);eq([T.rateOn(a,"2026-09-01"),Object.keys(T.hourlyRates()).length,T.setRates(a,[])],[null,0,"forbidden"],"quality manager: rates unreadable and not writable");
+ T.setCurrentUser(e);eq([T.rateOn(a,"2026-09-01"),Object.keys(T.hourlyRates()).length,T.setRates(a,[])],[null,0,"forbidden"],"team lead: rates unreadable and not writable");
+ T.setCurrentUser(y);eq([T.rateOn(a,"2026-09-01"),Object.keys(T.hourlyRates()).length>0],[21.5,true],"quality manager reads the rates like the director (4.7.26)");T.setCurrentUser(j);
  const png="data:image/png;base64,iVBORw0KGgo=";
  T.setCurrentUser(y);eq([T.addDocument(a,{name:"contrat.png",type:"image/png",size:900,dataUrl:png}),T.addDocument(a,{name:"x.exe",type:"application/x-msdownload",size:10,dataUrl:"x"}),T.addDocument(a,{name:"big.pdf",type:"application/pdf",size:2000000,dataUrl:"x"})],[true,"badType","tooBig"],"documents: a manager adds, bad type / too big refused");
  const id=T.documents(a)[0].id;eq(T.documentData(id),png,"content readable by the manager");

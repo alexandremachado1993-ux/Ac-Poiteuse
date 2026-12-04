@@ -19,7 +19,7 @@ const TeamPage = (() => {
     const t = I18n.t;
     let root = null;
     let openId = "";
-    let fileTab = "sheet";   /* 4.6: file of a technician — "sheet" (timesheet, first) or "info" */
+    let fileTab = "summary";   /* 4.6: file of a technician — "sheet" (timesheet, first) or "info" */
     let section = "";        /* 4.7: "clockings" (team clocking, ClockingsPage) or "people" (list and files) */
     const canClockings = () => Permissions.can("reports.team.view");
     let search = "";
@@ -103,6 +103,9 @@ const TeamPage = (() => {
         const tech = x.role === "technician" && Permissions.canSeeUser(Store.currentUserId(), x.id);
         const f = tech ? Store.withUser(x.id, () => ({ lb: Leave.balance(), rb: Hours.recoveryBalance() })) : null;
         /* 4.3: forgotten password — reset by a manager or by the team lead of the person (hierarchy) */
+        /* 4.7.27: summary, timesheet, payment (people who record payments only), profile */
+        const fileTabs = [["summary", t("team.tab.summary")], ["sheet", t("team.tab.sheet")]].concat(Permissions.can("hours.payment.manage") ? [["pay", t("team.tab.pay")]] : [], [["info", t("team.tab.profile")]]);
+        if (!fileTabs.some(k => k[0] === fileTab)) fileTab = "summary";
         const canReset = !!x.pinHash && Permissions.canResetPassword(Store.currentUserId(), x.id);
         const contact = Permissions.canSeeUser(Store.currentUserId(), x.id);
         return '<div class="actions" style="margin-bottom:1rem"><button type="button" class="button" id="tmBack">' + UI.icon("left") + E(t("team.back")) + "</button></div>" +
@@ -112,14 +115,15 @@ const TeamPage = (() => {
             (x.unlockAskedAt && canReset ? '<div class="banner warn block">' + UI.icon("lock") + "<span>" + E(t("team.unlockAsked", { date: Utils.dateTime(new Date(x.unlockAskedAt).getTime()) })) +
                 '</span><span class="spacer"></span><button type="button" class="button primary" data-reset>' + E(t("admin.resetPassword")) + "</button></div>" : "") +
             /* 4.6: a technician's file opens on the timesheet; the profile is in its own tab */
-            (f ? "</div>" + UI.tabs([["sheet", t("team.timesheet")], ["info", t("team.tab.profile")]], fileTab, "teamFile", "sub") +
-                (fileTab === "sheet" ? '<div class="grid cols-3">' +
+            (f ? "</div>" + UI.tabs(fileTabs, fileTab, "teamFile", "sub") +
+                (fileTab === "summary" ? '<div class="grid cols-3">' +
                     UI.kpi(t("leave.available"), f.lb ? Utils.days(f.lb.available) : "—", "sun", "", f.lb ? t("dash.leaveSub", { pending: Utils.days(f.lb.pending) }) : t("leave.needHireDate")) +
                     UI.kpi(t("lb.k.recover"), Utils.hours(f.rb.available), "briefcase", f.rb.available < 0 ? "danger" : "", t("lb.k.recoverSub", { taken: Utils.hours(f.rb.taken), days: Utils.days(f.rb.taken / (Store.org().dayHours || 7.8)) })) +
-                    UI.kpi(t("lb.k.pay", { from: Store.org().paidOvertimeFromWeek, to: Store.org().paidOvertimeToWeek }), Utils.hours(Math.max(0, f.rb.toPay)), "reports", "", t("lb.k.paySub", { left: Utils.hours(Math.max(0, f.rb.toPay - f.rb.payPaid)) }) + " · " + t("lb.r.toValidate") + " " + Utils.hours(f.rb.payPending)) +
-                    '</div><p class="info">' + E(t(Permissions.can("timeclock.correction.approve") ? "team.sheetCorrectInfo" : "admin.readOnlyInfo")) + '</p><div id="tmSheet"></div>' : '<div class="card">')
+                    UI.kpi(t("lb.k.pay"), Utils.hours(Math.max(0, f.rb.toPay)), "reports", "", t("lb.k.paySub", { from: Store.org().paidOvertimeFromWeek, to: Store.org().paidOvertimeToWeek, left: Utils.hours(Math.max(0, f.rb.toPay - f.rb.payPaid)) }) + " · " + t("lb.r.toValidate") + " " + Utils.hours(f.rb.payPending)) +
+                    '</div>' : fileTab === "sheet" ? '<p class="info">' + E(t(Permissions.can("timeclock.correction.approve") ? "team.sheetCorrectInfo" : "admin.readOnlyInfo")) + '</p><div id="tmSheet"></div>' :
+                    fileTab === "pay" ? (LeavePage.payRowsHtml(f.rb, x.id, true) || '<p class="info">' + E(t("team.pay.none")) + "</p>") : '<div class="card">')
                 : "") +
-            (f && fileTab === "sheet" ? "" : '<div class="grid-2"><label>' + E(t("team.jobTitle")) + '<input type="text" data-field="jobTitle" maxlength="80" value="' + E(x.jobTitle) + '"' + (manage ? "" : " disabled") + "></label>" +
+            (f && fileTab !== "info" ? "" : '<div class="grid-2"><label>' + E(t("team.jobTitle")) + '<input type="text" data-field="jobTitle" maxlength="80" value="' + E(x.jobTitle) + '"' + (manage ? "" : " disabled") + "></label>" +
             "<label>" + E(t("profile.hireDate")) + '<input type="date" data-field="hireDate" value="' + E(x.hireDate) + '"' + (manage ? "" : " disabled") + "></label>" +
             "<label>" + E(t("admin.role")) + '<select data-field="role"' + (self ? " disabled" : "") + ">" + Store.ROLES.map(r =>
                 '<option value="' + r + '"' + (x.role === r ? " selected" : "") + ">" + E(t("role." + r)) + "</option>").join("") + "</select></label>" +
@@ -134,13 +138,14 @@ const TeamPage = (() => {
             E(t("team.clockRequired")) + "</label>" +
             (contact ? '<div class="grid-2"><label>' + E(t("profile.email")) + '<input type="email" data-field="email" maxlength="120" autocomplete="off" value="' + E(x.email) + '"' + (manage ? "" : " disabled") + "></label>" +
                 "<label>" + E(t("profile.phone")) + '<input type="tel" data-field="phone" maxlength="20" autocomplete="off" value="' + E(x.phone) + '"' + (manage ? "" : " disabled") + "></label></div>" : "") +
-            (contact && x.role !== "it_admin" ? contractHtml(x, manage) : "") +
+            (contact && x.role === "technician" ? contractHtml(x, manage) : contact && x.role !== "it_admin" ? documentsHtml(x) : "") +
             '<div class="actions">' + (canReset && !x.unlockAskedAt ? '<button type="button" class="button" data-reset>' + E(t("admin.resetPassword")) + "</button>" : "") + "</div>" +
             /* effective rights with their origin */
             "<h3>" + E(t("team.rights")) + '</h3><div class="actions">' + Permissions.effective(x.id).map(r =>
                 UI.badge(t("perm." + r.permission) + (r.source === "role" ? "" : " · " + t("acc.kind." + r.source) + (r.grant && r.grant.end ? " → " + Utils.dateDmy(r.grant.end) : "")),
                     r.source === "role" ? "neutral" : "info")).join(" ") +
             (Permissions.can("permissions.manage") && x.id !== Store.currentUserId() ? ' <button type="button" class="button mini" id="tmGrant">' + UI.icon("plus") + E(t("acc.grant")) + "</button>" : "") + "</div>" +
+            (x.role === "team_lead" && Permissions.can("permissions.manage") ? '<p class="info">' + E(t("team.delegateHint")) + "</p>" : "") +
             (manage ? "" : '<p class="info">' + E(t("team.readOnly")) + "</p>") +
             '<p class="info">' + E(t("admin.teamDetailInfo")) + '</p><p id="tmMsg"></p></div>');
     }
@@ -174,7 +179,7 @@ const TeamPage = (() => {
             if (q("#tmNew")) q("#tmNew").addEventListener("click", openNew);
             const se = q("#tmSearch");
             se.addEventListener("input", () => { search = se.value; render(); const n = root.querySelector("#tmSearch"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); });
-            root.querySelectorAll("tr[data-open]").forEach(tr => tr.addEventListener("click", () => { openId = tr.dataset.open; fileTab = "sheet"; App.setSub("team", openId); render(); }));
+            root.querySelectorAll("tr[data-open]").forEach(tr => tr.addEventListener("click", () => { openId = tr.dataset.open; fileTab = "summary"; App.setSub("team", openId); render(); }));
             return;
         }
         q("#tmBack").addEventListener("click", () => { openId = ""; App.setSub("team", "people"); render(); });
@@ -189,6 +194,7 @@ const TeamPage = (() => {
             const ids = Array.from(root.querySelectorAll("[data-sec]:checked")).map(i => i.dataset.sec);
             if (!Store.updateUser(x.id, { sectionIds: ids })) { q("#tmMsg").className = "error"; q("#tmMsg").textContent = t("team.refused"); }
         }));
+        root.querySelectorAll("[data-pay]").forEach(b => b.addEventListener("click", () => { const [uid, kind] = b.dataset.pay.split("|"); LeavePage.openPayDialog(uid, kind, render); }));
         if (q("#tmGrant")) q("#tmGrant").addEventListener("click", () => AdminPanels.grantSheet(x.id, render));
         /* 4.5: contracts — saved as a whole list (a date per contract, the team rule before the first one) */
         const contracts = () => [].slice.call(root.querySelectorAll("tr[data-contract]")).map(tr => {
@@ -287,7 +293,7 @@ const TeamPage = (() => {
             openId = id && Permissions.visibleUsers().some(u => u.id === id) ? id : "";
             if (openId) section = "people";
         }
-        fileTab = "sheet";
+        fileTab = "summary";
         if (root) render();
     }
 

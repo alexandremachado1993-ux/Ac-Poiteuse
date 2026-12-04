@@ -3,6 +3,20 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.27 — Team file: tabs, register after the timesheet, managers (04/12/2026)
+- The stored Excel register card (read only) now comes after the week/month table, for every profile (it opened the page before).
+- Technician file in Team: tabs Summary · Clockings · Payment (only people who record payments) · Profile and contract. The file opens on the summary.
+- Fixed: the summary showed "campagne S{from}–S{to}" (weeks were passed to the wrong text).
+- A manager's file (team lead, quality, director) no longer shows contract lines, annual target or hourly rate; documents stay. No right was removed (the quality manager keeps the payment rights given in 4.7.26).
+- Team lead file: reminder that a right can be delegated for a period ("Grant a right" with an end date) when the other managers are away; the team lead can ask for it himself. No automatic detection: managers' absences are not recorded in the app.
+
+## 4.7.26 — Payment of hours: window, page and gross amounts (04/12/2026)
+- The quality manager (Yann) now has the same payment rights as the director (Jérémie): records and cancels payments, reads and types the gross hourly rates, sees the payment history. Tests adapted (the team lead and the technician stay without them).
+- Fix: typing "163.53" in the payment box gave 163 h 32 paid instead of 163 h 53 (the box read a decimal while the page shows hours and minutes). The browser prompt is replaced by a payment window: pre-filled with what is left, "Everything left" and "Half" buttons, "163h53", "163:53" and "163,88" accepted, and the result (hours, rate, gross amount, left after payment) shown before saving. A comma or a dot is always a decimal. An entry within one minute of what is left pays exactly what is left.
+- Payment page: totals strip (left in hours and gross amount, already paid), one card per person with due / paid / left per line and a "Pay…" button, history with the amount.
+- Payment sheet: amounts are now labelled GROSS everywhere (column, totals, grand total, CSV, printed page) with a sentence saying it is not the net pay.
+- Removed the unused text of the old prompt; permission comments and ARCHITECTURE updated.
+
 ## 4.7.25 — Centred update window with real progress (02/12/2026)
 - The "new version" bar at the bottom is replaced by a centred window: version number, "Later" and "Update".
 - While updating: progress bar with percentage and number of files (the service worker downloads the files one by one and posts its progress). The old version stays in place until every file is in; on failure the window says so and offers "Try again".

@@ -62,6 +62,7 @@ const PaySheet = (() => {
     function sheetHtml(m) {
         const total = m.people.reduce((n, p) => n + (p.amount || 0), 0), missing = m.people.filter(p => !p.rate && p.hours > 0.004);
         return '<div class="pay-sheet"><h2>' + E(t("pay.sheetTitle")) + '</h2><p class="info">' + E(t("pay.sheetInfo", { date: Utils.dateDmy(m.at), upTo: Utils.dateDmy(m.people.length ? m.people[0].upTo : m.at) })) + "</p>" +
+            '<p class="pay-gross">' + E(t("pay.grossNote")) + "</p>" +
             m.people.map(personHtml).join("") +
             '<p class="pay-grand">' + E(t("pay.grandTotal")) + " : <strong>" + E(eur(total)) + "</strong></p>" +
             (m.people.some(p => p.pending.weeks) ? '<p class="warning">' + E(t("pay.waitingWarn", { names: m.people.filter(p => p.pending.weeks).map(p => p.user.name + " (" + p.pending.weeks + ")").join(", ") })) + "</p>" : "") +
@@ -84,7 +85,7 @@ const PaySheet = (() => {
 
     const CSS = "body{font:13px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#111;margin:24px}h2{font-size:20px;margin:0 0 4px}h3{font-size:15px;margin:22px 0 6px}" +
         "table{width:100%;border-collapse:collapse;margin:6px 0 12px}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left}th{background:#f2f2f2}.num{text-align:right;white-space:nowrap}" +
-        ".info{color:#555}tr.strong td{font-weight:700;background:#fafafa}.pay-grand{font-size:16px}.pay-missing{color:#B45309}tr.pay-pending td{color:#777;background:#fff7ed}.pay-wait{color:#B45309}@page{margin:12mm;size:landscape}";
+        ".info{color:#555}.pay-gross{font-weight:700;color:#7D1F35;margin:4px 0 10px}tr.strong td{font-weight:700;background:#fafafa}.pay-grand{font-size:16px}.pay-missing{color:#B45309}tr.pay-pending td{color:#777;background:#fff7ed}.pay-wait{color:#B45309}@page{margin:12mm;size:landscape}";
 
     /* 4.7.14: printed through the shared frame, with the company header and logo (it used to open a pop-up without them) */
     function print(m) {

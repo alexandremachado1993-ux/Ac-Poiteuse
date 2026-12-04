@@ -37,7 +37,7 @@ const Permissions = (() => {
         "reports.self.view", "reports.team.view", "reports.global.view", "reports.export",
         "settings.view", "settings.manage", "permissions.request", "permissions.manage",
         "backups.manage", "audit.view", "absence.sensitive.view",
-        "hours.payment.manage",   /* 4.8: records the payment of due hours (director only) */
+        "hours.payment.manage",   /* 4.8: records the payment of due hours and reads the hourly rates (4.7.26: quality manager AND director) */
         "timesheet.week.review", "timesheet.week.lock",   /* week validation (10/11/2026): team lead first, then quality OR director */
         "leave.team.approve",   /* 3.0: decision on the leave of the technicians of one's perimeter (rule leaveSingleDecision) */
         "password.team.reset"   /* 4.3: forgotten password — the team lead resets it for the people of his perimeter */
@@ -69,12 +69,13 @@ const Permissions = (() => {
     const MANAGER = ["timeclock.team.view", "timeclock.import", "timeclock.global.view", "timeclock.correction.audit", "timeclock.correction.request", "timeclock.correction.approve",
         "leave.team.view", "leave.global.view", "leave.global.approve", "leave.global.audit", "leave.balance.manage", "employees.team.view", "employees.global.view",
         "employees.manage", "reports.self.view", "reports.team.view", "reports.global.view", "reports.export", "settings.view", "settings.manage",
-        "permissions.manage", "permissions.request", "audit.view", "timesheet.week.lock", "backups.manage", "absence.sensitive.view"];   /* request: to obtain a right from the other manager */
+        "permissions.manage", "permissions.request", "audit.view", "timesheet.week.lock", "backups.manage", "absence.sensitive.view",
+        "hours.payment.manage"];   /* 4.7.26: the quality manager records payments like the director; "permissions.request": to obtain a right from the other manager */
     const ROLE_DEFAULTS = {
         technician: TECH,
         team_lead: LEAD,
         quality: MANAGER,
-        director: MANAGER.concat(["hours.payment.manage"]),
+        director: MANAGER,
         /* 3.0: IT department — accounts, rights and backups; no access to hours or leave */
         it_admin: ["employees.manage", "permissions.manage", "backups.manage", "settings.view"]
     };

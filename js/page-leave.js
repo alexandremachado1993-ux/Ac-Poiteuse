@@ -494,15 +494,17 @@ const LeavePage = (() => {
 
     const weeks = () => ({ from: Store.org().paidOvertimeFromWeek, to: Store.org().paidOvertimeToWeek });   /* campaign weeks of the organisation */
     /* 4.8: what is due vs what has been paid — green bar = settled, orange = still to pay. Totals only (no payment detail). */
-    function payRowsHtml(r, compact) {
-        const wk = weeks();
-        const kinds = [["sunday", "leave.l.sunday", r.sundayPremium || 0], ["campaign", "leave.l.toPay", r.toPay || 0]];
-        const rows = kinds.filter(k => k[2] > 0.004 || (r.paid && r.paid[k[0]] > 0)).map(([k, label, due]) => {
+    /* 4.7.26: one block per kind (Sundays, campaign): bar, then due / paid / left, then the "Pay…" button for the people who record payments */
+    function payRowsHtml(r, uid, manage) {
+        const wk = weeks(), H = Utils.hours;
+        const kinds = [["sunday", r.sundayPremium || 0], ["campaign", r.toPay || 0]];
+        const rows = kinds.filter(k => k[1] > 0.004 || (r.paid && r.paid[k[0]] > 0)).map(([k, due]) => {
             const paid = (r.paid && r.paid[k]) || 0, left = due - paid, pct = due > 0 ? Math.max(0, Math.min(100, paid / due * 100)) : 100, done = left <= 0.004;
-            return '<div class="pay-row"><div class="pay-head"><span>' + E(compact ? t("pay.kind." + k, wk) : t(label, wk)) + "</span><span>" +
-                E(t("pay.paidOf", { paid: Utils.hours(paid), due: Utils.hours(due) })) + '</span></div><div class="pay-bar" role="img" aria-label="' + Math.round(pct) + ' %"><i class="' +
+            return '<div class="pay-row"><div class="pay-head"><strong>' + E(t("pay.kind." + k, wk)) + "</strong>" +
+                UI.badge(done ? t("pay.settled") : t("pay.left", { n: H(left) }), done ? "success" : "warning") + '</div><div class="pay-bar" role="img" aria-label="' + Math.round(pct) + ' %"><i class="' +
                 (done ? "done" : "left") + '" style="width:' + pct.toFixed(0) + '%"></i></div>' +
-                UI.badge(done ? t("pay.settled") : t("pay.left", { n: Utils.hours(left) }), done ? "success" : "warning") + "</div>";
+                '<div class="pay-nums"><div><b>' + E(H(due)) + "</b>" + E(t("pay.due")) + "</div><div><b>" + E(H(paid)) + "</b>" + E(t("pay.paid")) + "</div><div><b>" + E(H(Math.max(0, left))) + "</b>" + E(t("pay.rest")) + "</div></div>" +
+                (manage ? '<button type="button" class="button mini primary" data-pay="' + E(uid + "|" + k) + '">' + E(t("pay.btn")) + "</button>" : "") + "</div>";
         }).join("");
         return rows ? '<div class="pay-block">' + rows + "</div>" : "";
     }
@@ -654,23 +656,72 @@ const LeavePage = (() => {
             '<div id="lvReqTable">' + queueTableHtml() + "</div></div>";
     }
 
-    /* 4.8: paid / left to pay per person, as bars (everybody who sees the balances); the director adds a payment by hand here */
+    /* 4.8: paid / left to pay per person (everybody who sees the balances); 4.7.26: those who record payments (director, quality manager) also get the totals strip and the "Pay…" buttons */
     function payTrackingHtml(rows) {
-        const cards = rows.map(({ x, rb }) => ({ x, html: payRowsHtml(rb, true) })).filter(c => c.html);
-        if (!cards.length) return "";
         const manage = Permissions.can("hours.payment.manage");
-        return "<h3>" + E(t("pay.col")) + '</h3><div class="pay-track">' + cards.map(c => '<div class="pay-card"><strong>' + E(c.x.name) + "</strong>" + c.html +
-            (manage ? '<div class="actions"><button type="button" class="button mini" data-pay="' + E(c.x.id + "|sunday") + '">+ ' + E(t("pay.kind.sunday")) +
-                '</button><button type="button" class="button mini" data-pay="' + E(c.x.id + "|campaign") + '">+ ' + E(t("pay.kind.campaign", weeks())) + "</button></div>" : "") + "</div>").join("") + "</div>";
+        const cards = rows.map(({ x, rb }) => ({ x, html: payRowsHtml(rb, x.id, manage) })).filter(c => c.html);
+        if (!cards.length) return "";
+        const eur = n => (Number(n) || 0).toLocaleString(I18n.language(), { style: "currency", currency: "EUR" }), today = Utils.isoLocal(Date.now());
+        /* same figures as the cards below: what is left (due − paid) at the gross hourly rate in force today */
+        const sum = manage ? rows.reduce((o, { x, rb }) => {
+            const rate = Store.rateOn(x.id, today) || 0, paidT = Store.paidTotals(x.id);
+            [["sunday", rb.sundayPremium || 0], ["campaign", rb.toPay || 0]].forEach(([k, due]) => { const left = Math.max(0, due - ((rb.paid && rb.paid[k]) || 0)); o.hours += left; o.amount += left * rate; if (left > 0.004 && !rate) o.noRate = true; });
+            o.paidHours += paidT.sunday + paidT.campaign; o.paidAmount += paidT.amount || 0;
+            return o;
+        }, { hours: 0, amount: 0, paidHours: 0, paidAmount: 0, noRate: false }) : null;
+        const strip = sum ? '<div class="pay-sum"><div class="pay-k"><small>' + E(t("pay.sum.hours")) + "</small><b>" + E(Utils.hours(sum.hours)) + "</b></div>" +
+            '<div class="pay-k"><small>' + E(t("pay.sum.amount")) + "</small><b>" + (sum.noRate && sum.amount <= 0 ? "—" : E(eur(sum.amount))) + "</b><span>" + E(t("pay.sum.amountSub")) + (sum.noRate ? " · " + E(t("pay.dlg.noRate")) : "") + "</span></div>" +
+            '<div class="pay-k"><small>' + E(t("pay.sum.paid")) + "</small><b>" + E(Utils.hours(sum.paidHours)) + "</b><span>" + (sum.paidAmount > 0 ? E(eur(sum.paidAmount)) + " " + E(t("pay.dlg.gross").toLowerCase()) : "") + "</span></div></div>" : "";
+        return "<h3>" + E(t("pay.title")) + "</h3>" + strip + '<div class="pay-track">' + cards.map(c => '<div class="pay-card"><div class="pay-who">' + UI.avatar(c.x.name, "small") + "<span><strong>" + E(c.x.name) + "</strong><small>" + E(c.x.jobTitle || "") + "</small></span></div>" + c.html + "</div>").join("") + "</div>";
+    }
+
+    /* 4.7.26: the payment window (was a browser prompt): the field is pre-filled with what is left, "163h53", "163:53" and "163,88" mean the same, the result is shown before saving */
+    function openPayDialog(uid, kind, done) {
+        const today = Utils.isoLocal(Date.now()), H = Utils.hours, wk = weeks();
+        const rb = Store.withUser(uid, () => Hours.recoveryBalance());
+        const due = kind === "sunday" ? (rb.sundayPremium || 0) : (rb.toPay || 0), paid = (rb.paid && rb.paid[kind]) || 0, left = Math.max(0, due - paid);
+        const rate = Store.rateOn(uid, today), eur = n => (Number(n) || 0).toLocaleString(I18n.language(), { style: "currency", currency: "EUR" });
+        UI.openSheet("<h2>" + E(t("pay.dlg.title")) + '</h2><p class="info">' + E(nameOf(uid)) + " · " + E(t("pay.kind." + kind, wk)) + " · " + E(t("pay.rest")) + " " + E(H(left)) + "</p>" +
+            '<label for="payHours"><strong>' + E(t("pay.dlg.hours")) + '</strong></label><div class="pay-field"><input id="payHours" type="text" inputmode="text" autocomplete="off" value="' + E(H(left)) + '"><span>' + E(t("pay.dlg.unit")) + "</span></div>" +
+            '<div class="pay-chips"><button type="button" class="button mini" data-fill="all">' + E(t("pay.dlg.all", { n: H(left) })) + '</button><button type="button" class="button mini" data-fill="half">' + E(t("pay.dlg.half", { n: H(left / 2) })) + "</button></div>" +
+            '<p class="info">' + E(t("pay.dlg.hint")) + '</p><div class="pay-preview" id="payPreview" aria-live="polite"></div>' +
+            '<label for="payNote"><strong>' + E(t("pay.dlg.note")) + '</strong></label><input id="payNote" type="text" maxlength="200" autocomplete="off">' +
+            '<p class="error" id="payErr" hidden></p><div class="actions"><span class="spacer"></span><button type="button" class="button" data-close>' + E(t("common.cancel")) +
+            '</button><button type="button" class="button primary" id="paySave">' + E(t("pay.dlg.save")) + "</button></div>", dlg => {
+            const input = dlg.querySelector("#payHours"), prev = dlg.querySelector("#payPreview"), err = dlg.querySelector("#payErr"), save = dlg.querySelector("#paySave");
+            /* within one minute of what is left = what is left, exactly (the displayed "163 h 53" hides a few seconds) */
+            const value = () => { const n = Utils.parseHours(input.value); return n !== null && left > 0 && Math.abs(n - left) < 1 / 60 ? left : n; };
+            const draw = () => {
+                const n = value(); err.hidden = true;
+                if (n === null || n === 0) { prev.innerHTML = '<span class="error">' + E(t("pay.dlg.invalid")) + "</span>"; save.disabled = true; return; }
+                save.disabled = false;
+                const line = (k, v, big) => "<span" + (big ? ' class="big"' : "") + ">" + E(k) + "</span><b" + (big ? ' class="big"' : "") + ">" + v + "</b>";
+                prev.innerHTML = line(t("pay.dlg.youPay"), E(H(n)) + " (= " + E(String(Math.round(n * 100) / 100).replace(".", ",")) + " h)") +
+                    (rate ? line(t("pay.dlg.rate"), E(eur(rate))) + line(t("pay.dlg.gross"), E(eur(n * rate))) : line(t("pay.dlg.gross"), '<span class="pay-missing">' + E(t("pay.dlg.noRate")) + "</span>")) +
+                    line(t("pay.dlg.after"), E(H(Math.max(0, left - n))), true) + (n > left + 0.004 ? '<span class="warning pay-over">' + E(t("pay.dlg.over", { n: H(left) })) + "</span>" : "");
+            };
+            input.addEventListener("input", draw);
+            dlg.querySelectorAll("[data-fill]").forEach(b => b.addEventListener("click", () => { input.value = H(b.dataset.fill === "all" ? left : left / 2); draw(); input.focus(); }));
+            save.addEventListener("click", () => {
+                const n = value();
+                if (n === null || n === 0) { draw(); return; }
+                const res = Store.addPayment(uid, kind, n, dlg.querySelector("#payNote").value);
+                if (res !== true) { err.textContent = t("pay.err." + res); err.hidden = false; return; }
+                UI.closeSheet(); done();
+            });
+            draw();
+        });
     }
 
     /* 4.8: the director alone sees the detail of the payments (and can cancel one) */
     function paymentsHistoryHtml() {
         const list = Store.payments();
         if (!list.length) return "";
-        return "<h3>" + E(t("pay.history")) + '</h3><div class="scroll"><table class="table"><tbody>' + list.slice(0, 30).map(p =>
+        const eur = n => (Number(n) || 0).toLocaleString(I18n.language(), { style: "currency", currency: "EUR" });
+        return "<h3>" + E(t("pay.history")) + '</h3><div class="scroll"><table class="table"><thead><tr><th>' + E(t("pay.h.date")) + "</th><th>" + E(t("admin.col.person")) + "</th><th>" + E(t("pay.h.kind")) +
+            '</th><th class="num">' + E(t("pay.h.hours")) + '</th><th class="num">' + E(t("pay.col.amount")) + '</th><th></th></tr></thead><tbody>' + list.slice(0, 30).map(p =>
             "<tr><td>" + Utils.dateDmy(p.at.slice(0, 10)) + "</td><td>" + E(nameOf(p.userId)) + "</td><td>" + E(t("pay.kind." + p.kind, weeks())) + '</td><td class="num">' + Utils.hours(p.hours) +
-            '</td><td><button type="button" class="button mini danger" data-unpay="' + E(p.id) + '">' + E(t("common.cancel")) + "</button></td></tr>").join("") + "</tbody></table></div>";
+            '</td><td class="num">' + (p.amount ? E(eur(p.amount)) : "—") + '</td><td><button type="button" class="button mini danger" data-unpay="' + E(p.id) + '">' + E(t("common.cancel")) + "</button></td></tr>").join("") + "</tbody></table></div>";
     }
 
     /* 3.0: balances of one's perimeter — the team lead sees his technicians, the managers everybody */
@@ -847,11 +898,7 @@ const LeavePage = (() => {
         PaySheet.attach(root, render);
         root.querySelectorAll("[data-pay]").forEach(b => b.addEventListener("click", () => {
             const [uid, kind] = b.dataset.pay.split("|");
-            const n = prompt(t("pay.prompt", { name: nameOf(uid), kind: t("pay.kind." + kind, weeks()) }), "");
-            if (n === null) return;
-            const res = Store.addPayment(uid, kind, String(n).replace(",", "."), "");
-            if (res !== true) { q("#lvCarryResult").textContent = t("pay.err." + res); return; }
-            render();
+            openPayDialog(uid, kind, render);
         }));
         root.querySelectorAll("[data-unpay]").forEach(b => b.addEventListener("click", () => { if (confirm(t("pay.confirmRemove"))) { Store.removePayment(b.dataset.unpay); render(); } }));
         if (q("#lvExport")) q("#lvExport").addEventListener("click", () => UI.askFormat(["pdf", "xlsx"], f => {
@@ -889,5 +936,5 @@ const LeavePage = (() => {
         if (root) layout();
     }
 
-    return { init, render, boardHtml, yearsHtml, setTab, getTab: () => st.tab, importCsv, exportList, openNewRequest, openDetail, queueInto };
+    return { init, render, boardHtml, yearsHtml, setTab, getTab: () => st.tab, importCsv, exportList, openNewRequest, openDetail, queueInto, payRowsHtml, openPayDialog };
 })();

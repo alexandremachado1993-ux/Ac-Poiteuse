@@ -114,7 +114,7 @@ passwords do not really protect the data stored on the device. Real security com
   clients:  [ { id, name, city, lines, createdAt } ],               — shared by every account
   perUser:  { [userId]: { settings, entries[], requests[], lastBackupAt } },
   grants, accessRequests, correctionRequests, leaveMovements, payments, rates, documents, audit, notifications, weekValidations }
-  (4.8: `payments` = hours paid; `rates[userId]` = dated gross hourly rate, director only; `documents` = metadata of the
+  (4.8: `payments` = hours paid; `rates[userId]` = dated gross hourly rate, director and quality manager only (4.7.26); `documents` = metadata of the
   contract documents, content under the storage key `acp-doc-<id>`, not in the backups)
 ```
 

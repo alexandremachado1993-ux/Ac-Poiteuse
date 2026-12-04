@@ -455,13 +455,14 @@ function makeTimesheet(options) {
         inContext(() => {
             root.innerHTML = toolbarHtml() +
                 (message.text ? '<p class="' + message.cls + '">' + E(message.text) + "</p>" : "") +
-                (RegisterPanel.mirrorReportHtml() ? '<div class="card">' + RegisterPanel.mirrorReportHtml() + "</div>" : "") +
                 (result ? '<div class="card">' + RegisterPanel.resultHtml(result) + "</div>" : "") +
                 (multi ? '<div class="card">' + RegisterPanel.tableHtml(multi) + "</div>" : pendingSheets ? '<div class="card">' + (pendingSheets.length > 1 ? "<p>" + E(t("reg.chooseSheet")) + '</p><div class="actions"><select data-act="sheet" class="save-as">' +
                     pendingSheets.map((s, i) => '<option value="' + i + '"' + (i === preview.index ? " selected" : "") + ">" + E(s.name) + "</option>").join("") +
                     "</select></div>" : "") + previewHtml() + "</div>" : lastImportHtml()) +
                 totalsHtml() +
-                (state.mode === "week" ? renderWeek() : renderMonth());
+                (state.mode === "week" ? renderWeek() : renderMonth()) +
+                /* 4.7.27: the stored Excel register (read only) comes after the timesheet */
+                (RegisterPanel.mirrorReportHtml() ? '<div class="card">' + RegisterPanel.mirrorReportHtml() + "</div>" : "");
         });
         wire();
     }
