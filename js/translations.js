@@ -695,6 +695,8 @@ const TRANSLATIONS = {
     "cal.daysPreview": ["{n} jour(s) décompté(s) (hors week-end et jours fériés).", "{n} day(s) counted (week-ends and public holidays excluded).", "{n} día(s) contado(s) (sin fines de semana ni festivos).", "{n} Tag(e) gezählt (ohne Wochenenden und Feiertage)."],
     "cal.myTab": ["Mes demandes et soldes", "My requests and balances", "Mis solicitudes y saldos", "Meine Anträge und Salden"],
     "cal.balancesTab": ["Soldes", "Balances", "Saldos", "Salden"],
+    "bal.t.out": ["Hors campagne", "Outside the campaign", "Fuera de campaña", "Außerhalb der Kampagne"],
+    "bal.t.camp": ["Campagne S{from}–S{to}", "Campaign W{from}–W{to}", "Campaña S{from}–S{to}", "Kampagne KW{from}–KW{to}"],
     "cal.balancesTitle": ["Soldes de chaque salarié", "Balances of each employee", "Saldos de cada empleado", "Salden pro Mitarbeiter"],
     "cal.approvedPlural": ["Validées", "Approved", "Aprobadas", "Genehmigt"],
     "cal.rejectedPlural": ["Refusées", "Rejected", "Rechazadas", "Abgelehnt"],

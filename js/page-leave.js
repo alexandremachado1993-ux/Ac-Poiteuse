@@ -33,7 +33,7 @@ const LeavePage = (() => {
     Store.REQUEST_STATUSES.forEach(k => { STATUS_KEYS[k] = "leave.status." + k; });
     const TYPES = Store.REQUEST_TYPES;
     let root = null;
-    const st = { tab: "", view: "month", year: 0, month: 0, weekStart: "", person: "", type: "", showRejected: false, status: "", msg: null };
+    const st = { tab: "", view: "month", year: 0, month: 0, weekStart: "", person: "", type: "", showRejected: false, status: "", msg: null, bal: "cp" };
 
     /* rights (permissions.js): final decision, team lead's opinion, team view.
        3.0: with rule 10.1 the team lead decides too (first decision is final) */
@@ -802,21 +802,25 @@ const LeavePage = (() => {
     function balancesAdminHtml() {
         const rows = people().filter(x => Permissions.has(x.id, "leave.self.request"))
             .map(x => Store.withUser(x.id, () => ({ x, lb: Leave.balance(), rb: Hours.recoveryBalance() })));
-        const wk = weeks(), H = Utils.hours, th = (k, o) => '<th class="num">' + E(t(k, o)) + "</th>";
-        const num = (v, neg) => '<td class="num' + (neg && v < -0.004 ? " negative" : "") + '">' + H(v) + "</td>";
-        return '<div class="card"><h2>' + E(t("cal.balancesTitle")) + '</h2><div class="scroll"><table class="table compact"><thead><tr><th rowspan="2">' + E(t("admin.col.person")) +
-            '</th><th colspan="5">' + E(t("leave.type.paid")) + '</th><th colspan="4">' + E(t("lb.out.title")) + '</th><th colspan="4">' + E(t("lb.pay.title", wk)) + '</th><th rowspan="2"></th></tr><tr>' +
-            th("leave.earned") + th("leave.carriedDays") + th("leave.taken") + th("leave.pending") + th("leave.available") +
-            th("lb.r.available") + th("leave.l.taken") + th("lb.r.requested") + th("lb.r.toValidateOut") +
-            th("lb.r.paid") + th("lb.r.inProgress") + th("lb.r.toValidate") + th("lb.r.totalCampaign") + "</tr></thead><tbody>" +
-            rows.map(({ x, lb, rb }) => '<tr><td><span class="person">' + UI.avatar(x.name, "small") + "<span>" + E(x.name) + "<small>" + E(x.jobTitle || "") + "</small></span></span></td>" +
-                (lb ? '<td class="num">' + Utils.days(lb.earned) + '</td><td class="num">' + Utils.days(lb.carried) + '</td><td class="num">' + Utils.days(lb.taken) + '</td><td class="num">' + Utils.days(lb.pending) +
-                    '</td><td class="num"><strong>' + Utils.days(lb.available) + "</strong>" + (lb.previousLeft ? "<br><small>" + E(t("leave.previousLeftShort", { n: Utils.days(lb.previousLeft) })) + "</small>" : "") + "</td>"
-                    : '<td colspan="5" class="info">' + E(t("leave.needHireDate")) + "</td>") +
-                num(rb.available, true) + num(rb.taken) + num(rb.requested) + num(rb.bankPending) +
-                num(rb.payPaid) + num(rb.payInProgress) + num(rb.payPending) + num(Math.max(0, rb.toPay || 0)) +
-                "<td>" + (lb && canDecideFor(x.id) ? '<button type="button" class="button mini" data-carry="' + E(x.id) + '">' + E(t("leave.carryRecord")) + "</button>" : "") + "</td></tr>").join("") +
-            "</tbody></table></div>" + '<p class="info" id="lvCarryResult"></p>' + payTrackingHtml(rows) + paymentsHistoryHtml() + "</div>" + PaySheet.panelHtml();
+        const wk = weeks(), H = Utils.hours, D = Utils.days;
+        /* 4.7.39: one theme at a time (4 or 5 columns, everybody comparable, no sideways scroll); on a phone each row becomes a small card */
+        const themes = {
+            cp: { title: t("leave.type.paid"), cols: ["leave.earned", "leave.carriedDays", "leave.taken", "leave.pending", "leave.available"],
+                cells: ({ lb }) => lb ? [D(lb.earned), D(lb.carried), D(lb.taken), D(lb.pending), "<strong>" + D(lb.available) + "</strong>" + (lb.previousLeft ? "<small>" + E(t("leave.previousLeftShort", { n: D(lb.previousLeft) })) + "</small>" : "")] : null },
+            out: { title: t("lb.out.title"), cols: ["lb.r.available", "leave.l.taken", "lb.r.requested", "lb.r.toValidateOut"],
+                cells: ({ rb }) => [rb.available < -0.004 ? '<span class="negative">' + H(rb.available) + "</span>" : "<strong>" + H(rb.available) + "</strong>", H(rb.taken), H(rb.requested), H(rb.bankPending)] },
+            camp: { title: t("lb.pay.title", wk), cols: ["lb.r.paid", "lb.r.inProgress", "lb.r.toValidate", "lb.r.totalCampaign"],
+                cells: ({ rb }) => [H(rb.payPaid), H(rb.payInProgress), H(rb.payPending), "<strong>" + H(Math.max(0, rb.toPay || 0)) + "</strong>"] }
+        };
+        const th = themes[st.bal] || themes.cp;
+        const tabs = UI.tabs([["cp", t("leave.type.paid")], ["out", t("bal.t.out")], ["camp", t("bal.t.camp", wk)]], st.bal, "balTheme", "sub");
+        return '<div class="card"><div class="bal-head"><h2>' + E(t("cal.balancesTitle")) + "</h2>" + tabs + '</div><p class="info">' + E(th.title) + '</p><table class="table bal-cmp"><thead><tr><th>' + E(t("admin.col.person")) + "</th>" +
+            th.cols.map(k => '<th class="num">' + E(t(k)) + "</th>").join("") + "<th></th></tr></thead><tbody>" +
+            rows.map(r => { const { x, lb } = r, cells = th.cells(r);
+                return '<tr><td><span class="person">' + UI.avatar(x.name, "small") + "<span>" + E(x.name) + "<small>" + E(x.jobTitle || "") + "</small></span></span></td>" +
+                    (cells ? cells.map((c, i) => '<td class="num" data-l="' + E(t(th.cols[i])) + '">' + c + "</td>").join("") : '<td colspan="' + th.cols.length + '" class="info">' + E(t("leave.needHireDate")) + "</td>") +
+                    "<td>" + (lb && canDecideFor(x.id) ? '<button type="button" class="button mini" data-carry="' + E(x.id) + '">' + E(t("leave.carryRecord")) + "</button>" : "") + "</td></tr>"; }).join("") +
+            "</tbody></table>" + '<p class="info" id="lvCarryResult"></p>' + payTrackingHtml(rows) + paymentsHistoryHtml() + "</div>" + PaySheet.panelHtml();
     }
 
     /* ---------- CSV (technician: own requests) ---------- */
@@ -971,6 +975,7 @@ const LeavePage = (() => {
             if (res !== true) { q("#lvCarryResult").textContent = t("lv.err." + res); return; }
             render();
         }));
+        UI.onTabs(root, "balTheme", k => { st.bal = k; render(); });
         PaySheet.attach(root, render);
         root.querySelectorAll("[data-pay]").forEach(b => b.addEventListener("click", () => {
             const [uid, kind] = b.dataset.pay.split("|");

@@ -34,6 +34,7 @@ const SUITES = [
     ["tabs-4-7-34.js", "4.7.34: off-campaign weeks, recovery summary", false],
     ["pay-doc-4-7-37.js", "4.7.37: payment sheet in the campaign export, Export + i in the period card, overtime columns", true],
     ["pay-corr-4-7-38.js", "4.7.38: payment tab, correction with notification, stored-register viewer", true],
+    ["balances-4-7-39.js", "4.7.39: balances of each employee, one theme at a time", true],
     ["ui.js", "Interface (5 accounts, 4 languages)", true],
     ["excel-4-8.js", "4.8: Excel register matched (defaults, import, day attribution, night formula, rest alerts)", false],
     ["mirror.js", "4.9: faithful copy of the 4 register sheets (comparator, transaction, tamper detection) — needs ACP_REGISTER", true],

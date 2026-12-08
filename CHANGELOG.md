@@ -3,6 +3,11 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.39 — Leave > Balances: one theme at a time, no sideways scroll (08/12/2026)
+- "Soldes de chaque salarié" no longer shows 13 columns side by side (sideways scroll). A selector (Congé payé / Hors campagne / Campagne) shows one theme at a time: 4 or 5 columns, everybody comparable. Same figures, same labels, same "Reporter des jours" button.
+- On a phone each employee becomes a small card with labelled lines.
+- New test: tests/balances-4-7-39.js (8 checks).
+
 ## 4.7.38 — Team: payment tab with correction, readable stored register, view order (08/12/2026)
 - Leave > Calendar: the view switch reads Week / Month / Year (was Month / Week / Year).
 - Team (managers): the stored Excel register now sits below the clockings / employees (it used to be above them).
