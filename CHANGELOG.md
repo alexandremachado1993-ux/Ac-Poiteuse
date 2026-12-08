@@ -3,6 +3,78 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.38 — Team: payment tab with correction, readable stored register, view order (08/12/2026)
+- Leave > Calendar: the view switch reads Week / Month / Year (was Month / Week / Year).
+- Team (managers): the stored Excel register now sits below the clockings / employees (it used to be above them).
+- Stored register (read-only): framed table with its own scroll (about 60 % of the screen), header row and first column kept in view, compact rows with alternating tint and hover, French decimals (7,8) right-aligned, negatives in red, one tab per sheet, a search field, Excel marks (A, B, C / 1, 2, 3) hidden unless asked, shorter help text.
+- Employee file > Payment: key figures (left to pay with gross amount, already paid, total due, overall progress), one card per kind (Sundays, Campaign) with progress bar, gross amount, hours due per week and payment history.
+- Payment tab: "Feuille de paiement des heures dues" button on each card prints the sheet of that person only (same document as Leave > payment sheet).
+- New: "Correct" on each payment (hours, reason) and "Cancel this payment", both with a warning that the technician is told; the technician receives a notification (new: cancelling a payment now notifies too). The correction keeps the rate of the day of the payment and is traced in the audit log and in the history.
+- New test: tests/pay-corr-4-7-38.js (21 checks).
+
+## 4.7.37 — Export: payment sheet, documents without cut cells (08/12/2026)
+- Reports > Campaign: the export window offers "Feuille de paiement des heures dues" (checked by default) for the people who record payments (quality manager, director). It adds one page per technician at the end of the PDF (week by week, premiums, paid, left) and the grand total on the last page. Not offered on the other tabs, not for technicians and team leads, not in Excel.
+- The Export button now sits in the "Période d'affichage" card, on the right; a small "i" next to it shows the line that points to the reading guide of the report (it used to be a line under the title).
+- Report PDF: the two overtime columns ("hours worked -> hours valued") were cut with "..." (e.g. "8 h 30 -> 1..."). They are now wide enough, the first column is slightly wider (German "Noch nicht gesendet"), the total row uses 8 pt. Checked on 272 generated documents (3 profiles, 4 languages, every tab, team and individual).
+- New test: tests/pay-doc-4-7-37.js (10 checks).
+
+## 4.7.36 — Reports: simpler period card (08/12/2026)
+- The summary chips (Year / Months / Weeks) are removed: they repeated the tabs.
+- Only the menus of the active tab are shown (Year: year; Month: year + from/to months; Weeks: year + from/to weeks; Campaign and Off campaign: year + the automatic line). No more greyed-out menus.
+- One summary card replaces the two cards and the information bar: campaign = total, progress bar, paid, balance due, status and the "To settle" button; off campaign = balance to recover, taken, left. Several technicians at once: one information line as before.
+- 8 unused translation keys removed (rep.pd.chip*, month, week, status, left, paidPct).
+
+## 4.7.35 — Clean-up and safety before publication (08/12/2026)
+- Reports: on screens up to 900 px the period menus come before the figures; the summary chips are plain text (no longer look like buttons); the information bar sits under the cards (no empty space on wide screens); two hard-coded colours now follow the theme.
+- Code: dead CSS removed (old period bar), 7 undefined CSS variables replaced by the real ones, one `Utils.eur` instead of 3 copies, one function each for break detection (page-clock), team totals (report-doc) and the "imported" flag (hours).
+- Safety: the address in the team document window is escaped (page-team).
+- Loading: the 46 scripts of index.html now use `defer` (local measure: 178 -> 164 ms). The 4 test files that inline the scripts accept `defer`.
+- No business rule, account, translation key or export changed.
+
+## 4.7.34 — Reports: new period display (08/12/2026)
+- New "Période d'affichage" card: main tabs Year / Month / Weeks | Campaign / Off campaign, a summary line of the period, a panel with the menus (year, months from-to, weeks from-to) and, under it, cards and an information bar. The two pairs of menus are two views of the same period: changing one switches to the Month or Weeks tab.
+- Campaign and Off campaign are automatic (menus locked). Off campaign = all the weeks outside the campaign (S1 -> S22 and S41 -> S53 with the current setting).
+- Campaign cards (total, progress bar, balance due, status) only when the period contains the campaign entirely; if it cuts it, the orange alert now has an "Add <month>" button. The "To settle" button opens the balances page (right "hours.payment.manage" only).
+- Off campaign cards: balance to recover, hours taken, balance left.
+- The export follows the tab: Campaign = block 1 only, Off campaign = block 2 only, other tabs = the two blocks (each block now follows its own checkbox).
+- Not done on purpose: several years at once (the engine works on one year).
+
+## 4.7.33 — My hours: period by months or by weeks, campaign precision (07/12/2026)
+- New period bar: switch Months / Weeks, a "Campaign S23 -> S40" shortcut, and "From week / To week" lists showing the dates of each week. The search by weeks is free: no precision line.
+- When the weeks chosen are exactly the campaign (S23 -> S40), a window asks "Do these weeks concern the campaign?" (Yes / No) with the amount due. Yes: campaign view (small line with total, already settled, balance still due, status; the export keeps the two blocks). No: plain hours, the export has no campaign blocks.
+- By months, a small line says when the period contains the campaign but cuts it (for example June - September: the S40 belongs to October, hours not included) or contains it entirely.
+- Checked: weeks S23-S39 give the same hours as the months June - September, and S23-S40 the same as June - October.
+
+## 4.7.32 — Export: payment statuses and wording (07/12/2026)
+- Category 1 (campaign hours, to pay): "Montant total", "Montant déjà réglé", "Solde restant dû", with a status: À régler, Partiellement réglé, Réglé, En retard de paiement.
+- "En retard de paiement" = validated campaign hours still unpaid more than N days after the end of their week (payments cover the oldest weeks first). N is a new setting (Settings, organisation); 0 = not used, which is the default: no delay is assumed.
+- Category 2 (off-campaign hours, to recover): "Solde d'heures à récupérer", "Heures de récupération prises", "Solde restant à récupérer"; the carry-over and the weeks awaiting validation are shown underneath.
+
+## 4.7.31 — Export (Reports > Export): hours to pay / hours to recover (04/12/2026)
+- Summary page of the export: two blocks with one colour each. 1 - Campaign hours (S23-S40), to pay: acquired, already paid, left to pay (of which awaiting validation). 2 - Off-campaign hours, to recover: carried over from earlier years + earned (validated weeks) - taken - asked or planned = available balance, so the balance no longer looks different from the period figure.
+- Paid hours are the payments already recorded by the director / quality manager (nothing new to enter).
+- Fixed: the header of the export showed "Contract: {goal} per week" literally; it now shows the weekly hours.
+
+## 4.7.30 — iPhone, iPad and Android compatibility audit (04/12/2026)
+- Fields and selects are at least 16 px on touch screens: iOS Safari no longer zooms the page when a field is tapped (the language selector was 13 px).
+- Landscape: the content, top bar, bottom bar and side menu keep clear of the notch and rounded corners (safe areas left/right; top/bottom were already handled).
+- Page and dialog heights follow the visible area (dvh) so the Safari / Chrome address bar no longer hides the bottom of a page.
+- Home-screen installation on iPhone/iPad: app name, standalone mode and status bar declared; no telephone-number auto-links.
+- Touch targets: small buttons (week arrows, day cells of the team file) are at least 40 px.
+- Not changed: notifications are local alerts (no server push); they work on iPhone only once the app is installed on the home screen.
+
+## 4.7.29 — Leave: calendar for all, legal warnings, reminders; update bar; hours export (04/12/2026)
+- Leave calendar: the type of absence is a light tint with a coloured left edge; the person stays the saturated round badge (no more look-alike colours). The calendar opens by default and shows who is away (validated absences, all profiles). Reason shown or hidden for technicians follows the existing team setting.
+- Managers (team lead, direction...) declare their own absences: visible to everyone, no approval circuit.
+- Paid leave, French rules as warnings (nothing is blocked): outside the 1 May - 31 Oct period, more than 24 working days in a row, late notice. Reminders J-7 / J-3 / J-1 (delays configurable in Settings) to the people who must decide, never after the start date, never twice, never an automatic acceptance. On-device only: reminders appear when the app is opened (no e-mail, no push, no cross-phone escalation without a server).
+- Update: the download bar and percentage are always shown (at least 2 seconds), even for a light update.
+- My hours > Export: one table "Campaign / Off campaign" with months and week numbers, with or without the week-by-week detail.
+
+## 4.7.28 — iPhone: pages no longer jump back to the top (04/12/2026)
+- Cause found by measurement (iPhone SE emulation): every minute the rest-time check saved and announced a data change even when nothing had changed, and each announcement rebuilt the open page entirely. On Safari for iPhone, a rebuilt page can return to the top while the person is reading.
+- Fixed at the source: the check now saves and announces only when it really sent an alert. Measured: 0 page rebuilds in 70 s of reading (it was 2 on the Leave page).
+- Safety net: when a page is rebuilt for a real reason (a change of data, return to the app, the clock page each minute), the scroll position is kept.
+
 ## 4.7.27 — Team file: tabs, register after the timesheet, managers (04/12/2026)
 - The stored Excel register card (read only) now comes after the week/month table, for every profile (it opened the page before).
 - Technician file in Team: tabs Summary · Clockings · Payment (only people who record payments) · Profile and contract. The file opens on the summary.

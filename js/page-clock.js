@@ -65,6 +65,8 @@ const ClockPage = (() => {
     }
 
     /* Activity that ended exactly when the current break started */
+    const onBreak = running => !!running && (running.category === "break" || running.category === "lunch");
+
     function beforeBreak(running) {
         return Store.entries().filter(e => e.end === running.start && e.category !== "break" && e.category !== "lunch")[0] || null;
     }
@@ -115,7 +117,7 @@ const ClockPage = (() => {
         const running = Store.runningEntry();
         const zone = root.querySelector("#ckTimer");
         const now = Date.now();
-        const isBreak = running && (running.category === "break" || running.category === "lunch");
+        const isBreak = onBreak(running);
         const off = Store.absenceToday();
         let status, state;
         if (!running && off.length) { status = t(off.some(a => a.type === "paid_leave") ? "clock.statusLeave" : "clock.statusTimeOff"); state = "leave"; }
@@ -137,7 +139,7 @@ const ClockPage = (() => {
     function renderPunch() {
         const running = Store.runningEntry();
         const zone = root.querySelector("#ckPunch");
-        const isBreak = running && (running.category === "break" || running.category === "lunch");
+        const isBreak = onBreak(running);
         const back = isBreak ? beforeBreak(running) : null;
         const off = !running && Store.absenceToday().length;
         zone.innerHTML = '<div class="punch">' +

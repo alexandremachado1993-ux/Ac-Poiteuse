@@ -51,8 +51,8 @@ const lb2=S.withUser(alex,()=>L.balance("2026-12-31"));eq(lb2.taken>0,true,"appr
 const h=req(alex,draft.id).history.map(x=>x.to);eq(h,["pending_lead","lead_favorable","approved"],"every step historised");
 S.setCurrentUser(yann);eq(S.auditQuery({action:"leave."}).length>=8,true,"steps in the audit trail");
 // ---- 3.0: the team lead and the managers do not request their own leave in the app
-S.setCurrentUser(enr);eq(S.addRequest({type:"paid_leave",startDate:"2027-02-01",endDate:"2027-02-05"}),null,"team lead: no own leave request (3.0)");
-S.setCurrentUser(yann);eq(S.addRequest({type:"paid_leave",startDate:"2027-04-05",endDate:"2027-04-09"}),null,"manager: no own leave request (3.0)");
+S.setCurrentUser(enr);eq((S.addRequest({type:"paid_leave",startDate:"2027-02-01",endDate:"2027-02-05"})||{}).status,"approved","team lead: declares his own absence, no circuit (4.7.29)");
+S.setCurrentUser(yann);eq((S.addRequest({type:"paid_leave",startDate:"2027-04-05",endDate:"2027-04-09"})||{}).status,"approved","manager: declares his own absence, no circuit (4.7.29)");
 // ---- cancel
 S.setCurrentUser(dam);const r3=S.addRequest({type:"time_off",startDate:"2027-03-01",endDate:"2027-03-01"});
 eq(S.cancelRequest(r3.id),true,"requester cancels before the decision");eq(req(dam,r3.id).status,"cancelled","→ cancelled, kept with its history");

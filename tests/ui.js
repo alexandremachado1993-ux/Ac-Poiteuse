@@ -2,7 +2,7 @@ const {JSDOM}=require("jsdom");const fs=require("fs");const path=require("path")
 let ok=0,ko=0;const eq=(a,b,m)=>{if(JSON.stringify(a)===JSON.stringify(b))ok++;else{ko++;console.log("FAIL",m,"got",JSON.stringify(a).slice(0,200),"expected",JSON.stringify(b))}};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function build(lang,storage){
- const html=fs.readFileSync(path+"index.html","utf8").replace(/<script src="([^"]+)"><\/script>/g,(m,s)=>"<script>"+fs.readFileSync(path+s,"utf8")+"\n//# sourceURL="+s+"</script>");
+ const html=fs.readFileSync(path+"index.html","utf8").replace(/<script src="([^"]+)"( defer)?><\/script>/g,(m,s)=>"<script>"+fs.readFileSync(path+s,"utf8")+"\n//# sourceURL="+s+"</script>");
  const errors=[];
  const dom=new JSDOM(html,{runScripts:"dangerously",url:"https://example.netlify.app/index.html",pretendToBeVisual:true,
   beforeParse(w){w.TextEncoder=require("util").TextEncoder;Object.defineProperty(w,"crypto",{value:require("crypto").webcrypto});
@@ -501,8 +501,10 @@ eq(b.errors,[],"no JS error (admin)");
   eq(text(e,"#page-dashboard").includes("Damien Morvan"),false,"a disabled account is not shown");
   W.Store.setCurrentUser("");W.Store.updateUser(dm,{accountStatus:"active"});W.Store.setCurrentUser(me);}
  /* 3.0: the team lead decides (first decision final), sees the balances of HIS technicians, requests nothing for himself */
- go(e,"#leave");eq(e.$$('[data-tabs="leave"] [data-tab]').map(x=>x.dataset.tab),["calendar","balances"],"team lead: calendar + team balances, no own requests (3.0); the queue is in To validate (4.7)");
- eq(!!e.$("#lvNew"),false,"team lead: no 'New request' button (3.0)");
+ go(e,"#leave");eq(e.$$('[data-tabs="leave"] [data-tab]').map(x=>x.dataset.tab),["calendar","mine","balances"],"team lead: calendar, own absences declared (4.7.29), team balances; the queue is in To validate (4.7)");
+ eq(!!e.$("#lvNew"),true,"4.7.29: team lead: '+' to declare his own absence");
+{e.$("#lvNew").click();const ld=e.w.Store.currentUserId();e.$("#nrType").value="other";e.$("#nrStart").value="2026-12-14";e.$("#nrStart").dispatchEvent(new e.w.Event("change",{bubbles:true}));e.$("#nrEnd").value="2026-12-15";e.$("#nrEnd").dispatchEvent(new e.w.Event("change",{bubbles:true}));const c=e.$("#nrComment");if(c)c.value="Déplacement";e.$("#nrSend").click();
+ const mine=e.w.Store.allRequests().filter(x=>x.userId===ld&&x.startDate==="2026-12-14");eq([mine.length,mine[0]&&mine[0].status,mine[0]&&mine[0].declared===true],[1,"approved",true],"4.7.29: a manager's own absence is declared, approved at once, no circuit");}
  go(e,"#validation/leave");eq(text(e,'[data-tabs="status"] [data-tab="decide"]'),"À décider1","1 request to decide");
  e.$("#lvReqTable tr[data-open]").click();eq([!!e.$("[data-review]"),!!e.$("[data-decide]")],[false,true],"decision buttons, no opinion step");
  e.$('[data-decide="rejected"]').click();eq(text(e,"#dtErr").includes("commentaire"),true,"refusal without comment refused");

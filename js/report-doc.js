@@ -82,13 +82,20 @@ const ReportDoc = (() => {
         ".tbl tr.wrow td{height:" + WEEK + "mm;font-size:7.6pt;color:#4B5466}.tbl tr.wrow:nth-child(odd) td{background:#FAFAFB}" +
         ".tbl tr.wrow td:first-child{font-weight:500;color:#4B5466;padding-left:4mm}.arrow{color:#B8BEC8;margin-right:1.2mm}.wd{color:#8A92A0;font-size:6.8pt;margin:0 1mm}" +
         ".wn{font-weight:500;color:#737B89;font-size:6.8pt;margin-left:1.5mm}" +
-        ".tbl tr.tot td{height:" + TOTAL + "mm;background:#801F35;color:#fff;font-weight:800;font-family:'Inter Tight',Inter,sans-serif;font-size:8.6pt}" +
+        ".tbl tr.tot td{height:" + TOTAL + "mm;background:#801F35;color:#fff;font-weight:800;font-family:'Inter Tight',Inter,sans-serif;font-size:8pt}" +
         ".tbl tr.tot td:first-child{border-radius:0 0 0 2mm;color:#fff}.tbl tr.tot td:last-child{border-radius:0 0 2mm 0}" +
         ".st{display:inline-block;padding:.2mm 1.6mm;border-radius:99px;font-size:6.2pt;font-weight:600;background:#EEF0F3;color:#4B5466}" +
         ".st.imp{background:#EEF2FF;color:#4338CA;margin-left:1mm}.st.success{background:#E6F4EC;color:#15803D}.st.info{background:#EAF0FB;color:#1D4ED8}.st.warning{background:#FDF3E3;color:#B45309}.st.danger{background:#FDECEC;color:#B91C1C}" +
         ".bars.two{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(6,auto);column-gap:4mm}.bars.two li{grid-template-columns:11mm 1fr 12mm;font-size:7.4pt}" +
         ".minis{display:flex;gap:3mm;align-items:flex-start}.minis .mini{flex:1}.minis .mini td{height:4.6mm}" +
         ".ident p.l2{margin-top:1mm;color:#9AA4B4;font-size:7.5pt}" +
+        ".paysec{flex:1;min-height:0}.paysec h3{font-size:11pt;margin:2mm 0 2mm}.paysec .info{margin:0;color:#737B89;font-size:7.5pt}.paysec .pay-gross{margin:.6mm 0 1mm;color:#801F35;font-weight:700;font-size:7.5pt}" +
+        ".paysec table{width:100%;border-collapse:collapse;margin:0 0 2mm}.paysec th{background:#111D2D;color:#fff;font-size:6.8pt;font-weight:600;text-align:left;padding:1.2mm 1.4mm}.paysec td{padding:.8mm 1.4mm;font-size:7.6pt;border-bottom:1px solid #EEF0F3}" +
+        ".paysec .num{text-align:right;white-space:nowrap}.paysec tfoot th{background:#F7EEF1;color:#111D2D;font-size:7.6pt}.paysec tr.strong td{font-weight:700;background:#F7F7F9}.paysec tr.pay-pending td{color:#777;background:#FFF7ED}.paysec .pay-wait,.paysec .pay-missing{color:#B45309}.paysec .pay-grand{font-size:10pt;margin:2mm 0 0}" +
+        ".st.camp{background:#F6E9EC;color:#801F35}.st.off{background:#E3EEFB;color:#1D4ED8}.st.soon{background:#FDF0DA;color:#9A5B00}.hp td.z{color:#B8BEC8}.hp td:nth-child(2),.hp td:nth-child(3){white-space:normal}" +
+        ".hp-k{display:grid;grid-template-columns:1fr 1fr;gap:3mm;margin:0 0 3mm}.hp-k>div{--c:#8A1F3D;--s:#F7E7EB;background:var(--s);border-radius:2.5mm;padding:2.6mm 3.8mm;border-left:1.2mm solid var(--c)}.hp-k>div.rec{--c:#0F6E8C;--s:#E3F1F6}" +
+        ".hp-k .kt{display:block;font-size:6.8pt;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--c)}.hp-k .kw{display:block;font-size:6.6pt;color:#5B677A;margin-top:.3mm}.hp-k b.fig{display:block;font:800 16pt/1.15 'Inter Tight',Inter,sans-serif;margin-top:1mm;color:#111D2D}.hp-k small{font-size:6.6pt;color:#737B89}" +
+        ".hp-k .ln{display:flex;justify-content:space-between;gap:2mm;font-size:7.4pt;color:#344054;padding:.5mm 0;border-top:.2mm dashed rgba(0,0,0,.14)}.hp-k .ln:first-of-type{margin-top:1.6mm}.hp-k .ln em{font-style:normal;font-weight:700;white-space:nowrap}.hp-k .ln.sub{color:#737B89;font-size:6.8pt;border-top:0;padding-top:0}.hp-k .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:2mm}.hp-k .stp{font-size:6.6pt;font-weight:800;padding:.7mm 2.2mm;border-radius:99px;white-space:nowrap;background:#fff;border:.25mm solid currentColor}.hp-k .stp.todo{color:#B45309}.hp-k .stp.part{color:#1D4ED8}.hp-k .stp.done{color:#15803D}.hp-k .stp.late{color:#B91C1C;background:#FEE2E2}.hp-k .ln.res{border-top:.3mm solid var(--c);font-weight:800;color:var(--c);margin-top:.6mm;padding-top:.8mm}" +
         ".goal{position:relative;z-index:2;width:112mm;background:#1A2638;border:1px solid rgba(255,255,255,.14);border-radius:2.5mm;padding:2.5mm 3.5mm}" +
         ".g-fig{display:flex;align-items:baseline;gap:2mm;margin:.6mm 0 1.6mm}.g-fig b{font:800 15pt/1 'Inter Tight',Inter,sans-serif}.g-fig span{color:#C9CFDA;font-size:8pt}" +
         ".g-bar{position:relative;height:2.6mm;background:rgba(255,255,255,.14);border-radius:2mm}.g-bar em{position:absolute;top:-.8mm;width:.5mm;height:4.2mm;background:#fff;border-radius:.3mm}.g-bar i{display:block;height:100%;background:#C9566F;border-radius:2mm}" +
@@ -127,11 +134,18 @@ const ReportDoc = (() => {
         const u = p.user;
         const secs = u.allSections ? t("team.allSections") : Store.sections().filter(s => (u.sectionIds || []).indexOf(s.id) >= 0).map(s => s.name).join(", ");
         const leads = Store.weekLeadsOf(u.id).map(id => (Store.user(id) || {}).name).filter(Boolean);
-        const line = [u.jobTitle || t("role." + u.role), secs, u.hireDate ? t("rx.d.hired", { date: Utils.dateDmy(u.hireDate) }) : "", t("expl.v.contract")].filter(Boolean).join(" · ");
+        const line = [u.jobTitle || t("role." + u.role), secs, u.hireDate ? t("rx.d.hired", { date: Utils.dateDmy(u.hireDate) }) : "", t("expl.v.contract", { goal: h(Number(Store.org().weeklyHours) || 39) })].filter(Boolean).join(" · ");
         const line2 = [u.hireDate ? t("rx.d.fromHire", { date: Utils.dateDmy(u.hireDate) }) : "", leads.length ? t("role.team_lead") + " : " + leads.join(", ") : ""].filter(Boolean).join(" · ");
         const year = m && p.year ? goalHtml(p.year) : "";
         return '<section class="ident"><div class="who"><span class="av">' + E(initials(u.name)) + '</span><div><span class="kicker">' + E(t("role." + u.role)) + "</span><h1>" + E(u.name) + "</h1><p>" + E(line) + "</p>" +
             (line2 ? '<p class="l2">' + E(line2) + "</p>" : "") + "</div></div>" + year + "</section>";
+    }
+
+    /* sum of every person's figures (team table: PDF and Excel) */
+    function teamTotal(m) {
+        const total = {};
+        COLS.concat(["v25", "v50"]).forEach(k => { total[k] = m.people.reduce((s, p) => s + p.total[k], 0); });
+        return total;
     }
 
     function kpis(total) {
@@ -144,14 +158,6 @@ const ReportDoc = (() => {
             k(t("rep.sunday"), h(total.sunday)) + k(t("rep.leaveDays"), Utils.days(total.leaveDays), "", t("rx.k.days")) + "</section>";
     }
 
-    function payPanel(p) {
-        const o = Store.org();
-        const max = Math.max.apply(null, p.rows.map(r => r.toPay).concat([1]));
-        return '<section class="panel"><h2>' + E(t("rx.pay.title")) + '</h2><div class="big"><span>' + E(t("rep.toPay") + " — " + t("rep.total")) + "</span><b>" + E(h(p.total.toPay)) + '</b></div><ul class="bars' + (p.rows.length > 6 ? " two" : "") + '">' +
-            p.rows.map(r => "<li><span>" + E(p.rows.length > 6 ? short(r.month) : cap(r.label)) + '</span><i><em style="width:' + (r.toPay / max * 100).toFixed(0) + '%"></em></i><b>' + E(cell("toPay", r.toPay)) + "</b></li>").join("") + "</ul>" +
-            (o.hoursMethod !== "countdown" && o.paidOvertimeFromWeek ? '<p class="note">' + E(t("rx.pay.note", { from: String(o.paidOvertimeFromWeek), to: String(o.paidOvertimeToWeek) })) + "</p>" : "") + "</section>";
-    }
-
     /* 4.9: balance year by year (carried over), with the "remaining 20xx" counters */
     function yearsPanel(p) {
         const y = p.years;
@@ -159,18 +165,6 @@ const ReportDoc = (() => {
         return '<section class="panel yrs-panel"><h2>' + E(t("yr.title")) + '</h2><table class="mini yrs"><thead><tr><th>' + E(t("yr.year")) + "</th>" + ["yr.c.opening", "yr.c.gained", "yr.c.taken", "yr.c.closing"].map(k => '<th class="n">' + E(t(k)) + "</th>").join("") + "</tr></thead><tbody>" +
             y.rows.slice().reverse().map(r => "<tr><td>" + r.year + '</td><td class="n">' + E(h(r.opening)) + '</td><td class="n">' + E(h(r.gained)) + '</td><td class="n">' + E(h(r.taken)) + '</td><td class="n"><b>' + E(h(r.closing)) + "</b></td></tr>").join("") +
             "</tbody></table>" + y.rows.filter(r => r.year < y.current && r.remaining > 1 / 120).map(r => '<p class="note"><b>' + E(t("yr.remaining", { year: r.year, h: h(r.remaining) })) + "</b></p>").join("") + "</section>";
-    }
-
-    function recoveryPanel(p) {
-        const b = p.balance;
-        return '<section class="panel"><h2>' + E(t("rx.rec.title")) + '</h2><div class="duo trio"><div><span>' + E(t("rx.rec.acquired")) + "</span><b>" + E(cell("result", p.total.result)) + "</b><small>" + E(t("rx.rec.resultSub")) + "</small></div>" +
-            "<div><span>" + E(t("rep.timeOff")) + "</span><b>" + E(h(p.total.timeOff)) + "</b><small>" + E(t("rx.rec.takenSub")) + "</small></div>" +
-            '<div class="bal"><span>' + E(t("rx.rec.balance")) + "</span><b>" + E(b ? cell("result", b.available) : "—") + "</b><small>" + E(b ? t("rx.rec.balanceSub", { date: Utils.dateDmy(b.upTo) }) : "") + "</small></div></div>" +
-            /* 4.5: more than 6 months → two tables side by side (nothing cut) */
-            '<div class="minis">' + (p.rows.length > 6 ? [p.rows.slice(0, Math.ceil(p.rows.length / 2)), p.rows.slice(Math.ceil(p.rows.length / 2))] : [p.rows]).map(list =>
-                '<table class="mini"><thead><tr><th>' + E(t("rep.month")) + '</th><th class="n">' + E(t("rep.col.result")) + '</th><th class="n">' + E(t("rep.col.timeOff")) + "</th></tr></thead><tbody>" +
-                list.map(r => "<tr><td>" + E(p.rows.length > 6 ? short(r.month) : cap(r.label)) + '</td><td class="n' + (r.result < 0 ? " neg" : "") + '">' + E(cell("result", r.result)) + '</td><td class="n">' + E(cell("timeOff", r.timeOff)) + "</td></tr>").join("") +
-                "</tbody></table>").join("") + "</div>" + '<p class="note">' + E(t("rx.rec.note")) + "</p></section>";
     }
 
     function chartPanel(p) {
@@ -182,15 +176,63 @@ const ReportDoc = (() => {
             '<div class="legend"><span><i class="cn"></i>' + E(t("rep.col.normal")) + '</span><span><i class="ca"></i>25 %</span><span><i class="cc"></i>50 %</span></div></section>';
     }
 
-    /* Summary page of one technician (only the parts chosen) */
-    function summaryPage(m, p) {
-        const panels = [m.parts.pay ? payPanel(p) : "", m.parts.recovery ? recoveryPanel(p) : "", m.parts.chart ? chartPanel(p) : ""].filter(Boolean);
-        if (!m.parts.summary && !panels.length) return [];
-        return [page(m, "", p.user.name, ident(p, m) + (m.parts.summary ? kpis(p.total) : "") +
-            (panels.length ? '<div class="row3" style="grid-template-columns:repeat(' + panels.length + ',1fr)">' + panels.join("") + "</div>" : ""))].concat(m.parts.recovery && yearsPanel(p) ? [page(m, "", p.user.name, yearsPanel(p))] : []);
+    /* 4.7.29: hours to PAY (campaign weeks) and hours to RECOVER (outside the campaign) in ONE table: month, week numbers, period.
+       A "—" means "not concerned by this period" (said in the note), not "missing data". With the weekly detail chosen, one line per week. */
+    function hoursPages(m, p) {
+        const o = Store.org(), from = Number(o.paidOvertimeFromWeek) || 0, to = Number(o.paidOvertimeToWeek) || 0;
+        const camp = o.hoursMethod !== "countdown" && from > 0, S = t("sum.weekShort");
+        const today = Utils.isoLocal(Date.now());
+        /* "soon" = the week is not over yet (it counts once finished); else campaign or off campaign */
+        const kind = w => (w.to >= today ? "soon" : camp && w.week >= from && w.week <= to ? "camp" : "off");
+        const sum = (ws, k) => ws.reduce((s, w) => s + (w[k] || 0), 0);
+        const range = ws => (ws.length === 1 ? S + ws[0].week : S + ws[0].week + " → " + S + ws[ws.length - 1].week);
+        const tag = c => '<span class="st ' + c + '">' + E(t("rx.hp." + c)) + "</span>";
+        const figs = ws => '<td class="n">' + E(cell("toPay", sum(ws, "toPay"))) + '</td><td class="n' + (sum(ws, "result") < 0 ? " neg" : "") + '">' + E(cell("result", sum(ws, "result"))) + '</td><td class="n">' + E(cell("timeOff", sum(ws, "timeOff"))) + "</td>";
+        const detail = !!m.parts.weeks;
+        const groups = p.rows.map((r, i) => {
+            const ws = r.weeks || [], runs = [];
+            ws.forEach(w => { const c = kind(w), last = runs[runs.length - 1]; if (last && last.c === c) last.ws.push(w); else runs.push({ c, ws: [w] }); });
+            if (!ws.length) return { height: MONTH, html: "<tr><td>" + E(cap(r.label)) + '</td><td colspan="2" class="z">—</td><td class="n z">—</td><td class="n z">—</td><td class="n z">—</td></tr>' };
+            if (!detail) return { height: MONTH * runs.length, html: runs.map((u, k) => '<tr class="' + (i % 2 ? "alt" : "") + '"><td>' + (k ? "" : E(cap(r.label))) + "</td><td>" + E(range(u.ws)) + "</td><td>" + tag(u.c) + "</td>" + figs(u.ws) + "</tr>").join("") };
+            return { height: MONTH_WEEKS + ws.length * WEEK, html: '<tr class="mrow"><td>' + E(cap(r.label)) + ' <span class="wn">' + E(t("rx.table.weeks", { n: String(ws.length) })) + "</span></td><td>" + E(range(ws)) + "</td><td></td>" + figs(ws) + "</tr>" +
+                ws.map(w => '<tr class="wrow"><td><span class="arrow">↳</span>' + E(S + w.week) + ' <span class="wd">' + E(Utils.dateDmy(w.from).slice(0, 5) + " → " + Utils.dateDmy(w.to).slice(0, 5)) + "</span></td><td></td><td>" + tag(kind(w)) + "</td>" + figs([w]) + "</tr>").join("") };
+        });
+        const b = p.balance, EPS = 1 / 120;
+        /* 4.7.34: each block follows its own choice (export dialog / tab of the screen) */
+        const showPay = m.campaignView !== false && !!m.parts.pay, showRec = !!m.parts.recovery, KPI = showPay || showRec ? 58 : 0;
+        const rs = Hours.recoverySummary(p.years, b, m.year, p.total.result), yr = rs.yr, isNow = rs.isNow;
+        const ln = (k, v, c) => '<div class="ln ' + (c || "") + '"><span>' + E(k) + "</span><em>" + E(v) + "</em></div>";
+        /* category 1 (4.7.32): total / already paid / still due, with one status: to pay, partly paid, paid, late */
+        const totalH = p.total.toPay, paidH = b ? b.payPaid : 0, dueH = Math.max(0, totalH - paidH);
+        const status = Hours.payStatus(totalH, paidH, b ? b.payLate : 0);
+        const toRec = rs.toRec, recLeft = rs.left;
+        const payBlk = '<div class="pay"><div class="hd"><div><span class="kt">1 · ' + E(t("rx.hp.blkPay")) + '</span><span class="kw">' + E(camp ? S + from + " → " + S + to : "") + "</span></div>" +
+            (status ? '<span class="stp ' + status + '">' + E(t("rx.hp.st." + status)) + "</span>" : "") + "</div><b class=\"fig\">" + E(h(totalH)) + "</b><small>" + E(t("rx.hp.total")) + "</small>" +
+            ln(t("rx.hp.settled"), h(paidH)) + ln(t("rx.hp.dueLeft"), h(dueH), "res") + (b && b.payPending > EPS ? ln(t("rx.hp.pendV"), h(b.payPending), "sub") : "") + ln(t("rx.hp.grossSub"), "", "sub") + "</div>";
+        const recBlk = '<div class="rec"><div class="hd"><div><span class="kt">2 · ' + E(t("rx.hp.blkRec")) + '</span><span class="kw">' + E(t("rx.hp.recWhen")) + "</span></div></div><b class=\"fig\">" + E(cell("result", toRec)) + "</b><small>" + E(t("rx.hp.recBal")) + "</small>" +
+            (yr ? ln(t("rx.hp.takenRec"), "− " + h(yr.taken)) + (isNow && b && b.requested > EPS ? ln(t("lb.r.requested"), "− " + h(b.requested)) : "") +
+                ln(t("rx.hp.recLeft") + (isNow && b ? " " + t("rx.rec.balanceSub", { date: Utils.dateDmy(b.upTo) }) : " " + yr.year), cell("result", recLeft), "res") +
+                (yr.opening > EPS ? ln(t("rx.hp.opening"), cell("result", yr.opening), "sub") : "") + (isNow && b && b.bankPending > EPS ? ln(t("lb.r.toValidateOut"), h(b.bankPending), "sub") : "") : "") + "</div>";
+        const kpi = !KPI ? "" : '<div class="hp-k"' + (showPay && showRec ? "" : ' style="grid-template-columns:1fr"') + ">" + (showPay ? payBlk : "") + (showRec ? recBlk : "") + "</div>";
+        const total = '<tr class="tot"><td>' + E(t("rep.total")) + "</td><td></td><td></td><td class=\"n\">" + E(cell("toPay", p.total.toPay)) + '</td><td class="n">' + E(cell("result", p.total.result)) + '</td><td class="n">' + E(cell("timeOff", p.total.timeOff)) + "</td></tr>";
+        const parts = paginate([{ height: KPI, html: "" }].concat(groups, [{ height: TOTAL, html: total }]));
+        return parts.map((rows, i) => page(m, t("rx.hp.kicker"), p.user.name, '<section class="tablesec"><h2>' + E(t("rx.hp.title", { period: m.period })) + " <small>" + E(p.user.name + (i ? " · " + t("rx.table.cont") : "")) + "</small></h2>" + (i ? "" : kpi) +
+            '<table class="tbl hp' + (detail ? " wk" : "") + '"><colgroup><col class="c1"><col style="width:40mm"><col style="width:34mm"><col><col><col></colgroup><thead><tr><th>' + E(t("rep.month")) + "</th><th>" + E(t("rx.hp.weeks")) + "</th><th>" + E(t("rx.hp.period")) + '</th><th class="n">' +
+            E(t("rep.toPay")) + '</th><th class="n">' + E(t("rx.hp.acq")) + '</th><th class="n">' + E(t("rx.hp.taken")) + "</th></tr></thead><tbody>" + rows.join("") + "</tbody></table>" +
+            (i === parts.length - 1 ? '<p class="note" style="margin-top:3mm">' + E(t("rx.hp.note", { from: String(from), to: String(to), hours: String(o.weeklyHours || 39) })) + "</p>" : "") + "</section>"));
     }
 
-    const headRow = first => '<colgroup><col class="c1">' + COLS.map(() => "<col>").join("") + "</colgroup><thead><tr><th>" + E(first) + "</th>" + COLS.map(k => '<th class="n">' + E(t(TITLES[k])) + "</th>").join("") + "</tr></thead>";
+    /* Summary page of one technician (only the parts chosen) */
+    function summaryPage(m, p) {
+        const panels = [m.parts.chart ? chartPanel(p) : ""].filter(Boolean);
+        const hp = m.parts.pay || m.parts.recovery ? hoursPages(m, p) : [];
+        if (!m.parts.summary && !panels.length) return hp.concat(m.parts.recovery && yearsPanel(p) ? [page(m, "", p.user.name, yearsPanel(p))] : []);
+        return [page(m, "", p.user.name, ident(p, m) + (m.parts.summary ? kpis(p.total) : "") +
+            (panels.length ? '<div class="row3" style="grid-template-columns:repeat(' + panels.length + ',1fr)">' + panels.join("") + "</div>" : ""))].concat(hp, m.parts.recovery && yearsPanel(p) ? [page(m, "", p.user.name, yearsPanel(p))] : []);
+    }
+
+    /* 4.7.37: the two overtime columns hold "hours worked -> hours valued" (up to 20 characters): wider; the first column is a little wider too ("Noch nicht gesendet" in German) */
+    const headRow = first => '<colgroup><col style="width:64mm">' + COLS.map(k => k === "ot25" || k === "ot50" ? '<col style="width:34mm">' : "<col>").join("") + "</colgroup><thead><tr><th>" + E(first) + "</th>" + COLS.map(k => '<th class="n">' + E(t(TITLES[k])) + "</th>").join("") + "</tr></thead>";
     const figures = r => COLS.map(k => '<td class="n' + (k === "result" && r[k] < 0 ? " neg" : "") + '">' + E(cellRow(k, r)) + "</td>").join("");
     const totalRow = total => '<tr class="tot"><td>' + E(t("rep.total")) + "</td>" + COLS.map(k => '<td class="n">' + E(cellRow(k, total)) + "</td>").join("") + "</tr>";
 
@@ -234,8 +276,7 @@ const ReportDoc = (() => {
 
     /* Team table only: one line per technician */
     function teamPages(m) {
-        const total = {};
-        COLS.concat(["v25", "v50"]).forEach(k => { total[k] = m.people.reduce((s, p) => s + p.total[k], 0); });
+        const total = teamTotal(m);
         const groups = m.people.map((p, i) => ({ height: MONTH, html: '<tr class="' + (i % 2 ? "alt" : "") + '"><td>' + E(p.user.name) + "</td>" + figures(p.total) + "</tr>" }))
             .concat([{ height: TOTAL, html: totalRow(total) }]);
         const band = '<section class="ident"><div class="who"><span class="av">' + m.people.length + '</span><div><span class="kicker">' + E(t("rx.d.team")) + "</span><h1>" + E(m.who) + "</h1><p>" +
@@ -245,9 +286,20 @@ const ReportDoc = (() => {
             '<table class="tbl">' + headRow(t("admin.col.person")) + "<tbody>" + rows.join("") + "</tbody></table></section>"));
     }
 
+    /* 4.7.37: payment sheet of the hours due (campaign tab, people allowed to pay): one page per technician, last page also holds the grand total */
+    function payPages(m) {
+        const ps = m.paySheet;
+        if (!ps || !ps.people.length) return [];
+        const total = ps.people.reduce((n, p) => n + (p.amount || 0), 0), last = ps.people.length - 1;
+        return ps.people.map((p, i) => page(m, t("pay.sheetTitle"), p.user.name, '<div class="paysec"><p class="info">' + E(t("pay.sheetInfo", { date: Utils.dateDmy(ps.at), upTo: Utils.dateDmy(p.upTo || ps.at) })) +
+            '</p><p class="pay-gross">' + E(t("pay.grossNote")) + "</p>" + PaySheet.personHtml(p) +
+            (i === last && ps.people.length > 1 ? '<p class="pay-grand">' + E(t("pay.grandTotal")) + " : <strong>" + E(Utils.eur(total)) + "</strong></p>" : "") + "</div>"));
+    }
+
     function html(m) {
         let pages = m.team ? teamPages(m) : [].concat.apply([], m.people.map(p => summaryPage(m, p).concat(m.parts.table ? tablePages(m, p) : [])));
         if (!pages.length) pages = teamPages(m);
+        pages = pages.concat(payPages(m));
         pages = pages.map((x, i) => x.replace("%PAGE%", (i + 1) + " / " + pages.length));
         const base = typeof location !== "undefined" ? location.href.replace(/[#?].*$/, "").replace(/[^/]*$/, "") : "";
         return '<!DOCTYPE html><html lang="' + I18n.language() + '"><head><meta charset="UTF-8"><base href="' + E(base) + '"><title>' + E(m.fileBase) + "</title><style>" + CSS + "</style></head><body>" +
@@ -297,8 +349,7 @@ const ReportDoc = (() => {
         const sheets = [];
         const several = m.people.length > 1;
         if (m.team || several) {
-            const total = {};
-            COLS.concat(["v25", "v50"]).forEach(k => { total[k] = m.people.reduce((s, p) => s + p.total[k], 0); });
+            const total = teamTotal(m);
             sheets.push({ name: t("nav.team"), widths: WIDTHS, rows: headSheet(m).concat([[bold(t("admin.col.person"))].concat(XCOLS.map(k => ({ v: t(XTITLES[k] || TITLES[k]), bold: true, wrap: true })))])
                 .concat(m.people.map(p => [p.user.name].concat(XCOLS.map(k => num(p.total[k])))))
                 .concat([[bold(t("rep.total"))].concat(XCOLS.map(k => bold(num(total[k]))))]) });

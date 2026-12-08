@@ -69,10 +69,9 @@ const LeavePage = (() => {
         return all.filter(r => {
             if (r.status === "draft" || r.status === "cancelled") return false;
             /* 3.0 (10.2): a technician sees only his own absences unless the rule opens the team calendar */
-            if (r.userId !== me() && !seesTeam() && (techMode === "none" || r.status !== "approved" ||
-                Store.user(r.userId) && Store.user(r.userId).role !== "technician")) return false;
+            if (r.userId !== me() && !seesTeam() && (techMode === "none" || r.status !== "approved")) return false;   /* 4.7.29: every profile, not only the technicians */
             if (r.status !== "approved" && r.userId !== me() && !(seesTeam() && Permissions.canSeeUser(me(), r.userId))) return false;
-            if (r.userId !== me() && seesTeam() && !Permissions.canSeeUser(me(), r.userId)) return false;   /* never upwards (3.0) */
+            if (r.userId !== me() && seesTeam() && r.status !== "approved" && !Permissions.canSeeUser(me(), r.userId)) return false;   /* never upwards (3.0), except an approved absence: everybody sees who is away (4.7.29) */
             if (r.status === "rejected" && !st.showRejected) return false;
             if (st.person && r.userId !== st.person) return false;
             if (st.type && r.type !== st.type) return false;
@@ -89,9 +88,9 @@ const LeavePage = (() => {
 
     /* People offered in the filters: one's perimeter (team lead, managers), else the technicians */
     function people() {
-        if (seesTeam()) return Permissions.visibleUsers().filter(x => x.id !== me() && (x.accountStatus !== "disabled" || canDecide()));
+        if (seesTeam()) return Store.users().filter(x => x.role !== "it_admin" && x.id !== me() && (x.accountStatus !== "disabled" || canDecide()));
         if (Store.org().calendarForTechnicians === "none") return Store.users().filter(x => x.id === me());
-        return Store.users().filter(x => x.role === "technician" && (x.accountStatus !== "disabled" || x.id === me()));
+        return Store.users().filter(x => x.role !== "it_admin" && (x.accountStatus !== "disabled" || x.id === me()));
     }
 
     /* Absence label. Background = type of absence (legend); the round badge = the person
@@ -229,7 +228,7 @@ const LeavePage = (() => {
         const list = visibleRequests();
         const persons = people();
         return '<div class="card"><div class="toolbar">' +
-            '<div class="toggle">' + [["month", "cal.month"], ["week", "cal.week"], ["year", "cal.year"]].map(([k, l]) =>
+            '<div class="toggle">' + [["week", "cal.week"], ["month", "cal.month"], ["year", "cal.year"]].map(([k, l]) =>
                 '<button type="button" data-view="' + k + '" class="' + (st.view === k ? "active" : "") + '">' + E(t(l)) + "</button>").join("") + "</div>" +
             '<div class="nav"><button type="button" class="icon-button" data-move="-1" aria-label="' + E(t("common.previous")) + '">' + UI.icon("left") + "</button>" +
             '<strong style="min-width:150px;text-align:center;text-transform:capitalize">' + E(calendarTitle()) + "</strong>" +
@@ -272,7 +271,7 @@ const LeavePage = (() => {
         const askCancel = mine && r.status === "approved" && !r.cancelRequest && !r.imported;
         const decideCancel = !mine && r.status === "approved" && !!r.cancelRequest && canDecideFor(ownerId);
         const flags = (decide || seesTeam()) && Store.isOpenRequest(r)
-            ? [r.lateNotice && "lv.flag.late", r.overlap && "lv.flag.overlap", r.overBalance && "lv.flag.overBalance"].filter(Boolean) : [];
+            ? [r.lateNotice && "lv.flag.late", r.overlap && "lv.flag.overlap", r.overBalance && "lv.flag.overBalance", r.offPeriod && "lv.flag.offPeriod", r.tooLong && "lv.flag.tooLong"].filter(Boolean) : [];
         const conflicts = !mine || seesTeam() ? conflictsOf(r) : [];
         const editDraft = mine && r.status === "draft";
         UI.openSheet('<div class="title-row"><div class="person">' + UI.avatar(r.userName, "large") + "<div><h2 style=\"margin:0\">" + E(r.userName) + "</h2>" +
@@ -387,7 +386,8 @@ const LeavePage = (() => {
 
     function openNewRequest() {
         const admin = isAdmin();
-        const persons = people().filter(x => x.accountStatus !== "disabled" && Permissions.has(x.id, "leave.self.request"));
+        const persons = people().filter(x => x.accountStatus !== "disabled" && Permissions.has(x.id, "leave.self.request"))
+            .concat(Permissions.can("leave.self.declare") && !Permissions.can("leave.self.request") && Store.user(me()) ? [Store.user(me())] : []);   /* 4.7.29: a manager declares his own absence */
         UI.openSheet("<h2>" + E(t("leave.newRequest")) + "</h2>" +
             (admin ? "<label>" + E(t("cal.employee")) + '<select id="nrWho">' + persons.map(x => '<option value="' + E(x.id) + '">' + E(x.name) + "</option>").join("") + "</select></label>" : "") +
             "<label>" + E(t("leave.col.type")) + '<select id="nrType">' + TYPES.map(k => '<option value="' + k + '">' + E(typeLabel(k)) + "</option>").join("") + "</select></label>" +
@@ -649,7 +649,10 @@ const LeavePage = (() => {
         const tabs = queueTabs();
         if (!tabs.some(x => x[0] === st.status)) st.status = tabs[0][0];
         const count = k => all.filter(r => inQueue(r, k)).length;
-        return '<div class="card"><div class="title-row"><h2>' + E(t(canDecide() ? "admin.requests" : "lv.teamRequests")) + '</h2><div class="actions">' +
+        const waiting = all.filter(r => Store.isOpenRequest(r) && canDecideFor(r.userId)), left = r => Math.round((Utils.utcDate(r.startDate) - Utils.utcDate(Utils.isoLocal(Date.now()))) / 86400000);
+        const soon = waiting.filter(r => left(r) >= 0 && left(r) <= (Number(Store.org().leaveRemind1) || 7)).length, past = waiting.filter(r => left(r) < 0).length;
+        return (soon || past ? '<div class="banner ' + (past ? "danger" : "warn") + ' block">' + UI.icon("alert") + "<span>" + E(t("lv.late.banner", { soon: String(soon), days: String(Number(Store.org().leaveRemind1) || 7) }) + (past ? " " + t("lv.late.past", { n: String(past) }) : "")) + "</span></div>" : "") +
+            '<div class="card"><div class="title-row"><h2>' + E(t(canDecide() ? "admin.requests" : "lv.teamRequests")) + '</h2><div class="actions">' +
             '<button type="button" class="button mini" id="lvExportAll">' + UI.icon("download") + E(t("common.export")) + "</button></div></div>" +
             (canReview() ? '<p class="info">' + E(t("lv.leadInfo")) + "</p>" : "") +
             UI.tabs(tabs.map(([k, label]) => [k, t(label), ["decide", "lead", "review", "sent"].indexOf(k) >= 0 ? count(k) : 0]), st.status, "status", "sub") +
@@ -661,7 +664,7 @@ const LeavePage = (() => {
         const manage = Permissions.can("hours.payment.manage");
         const cards = rows.map(({ x, rb }) => ({ x, html: payRowsHtml(rb, x.id, manage) })).filter(c => c.html);
         if (!cards.length) return "";
-        const eur = n => (Number(n) || 0).toLocaleString(I18n.language(), { style: "currency", currency: "EUR" }), today = Utils.isoLocal(Date.now());
+        const eur = Utils.eur, today = Utils.isoLocal(Date.now());
         /* same figures as the cards below: what is left (due − paid) at the gross hourly rate in force today */
         const sum = manage ? rows.reduce((o, { x, rb }) => {
             const rate = Store.rateOn(x.id, today) || 0, paidT = Store.paidTotals(x.id);
@@ -713,11 +716,82 @@ const LeavePage = (() => {
         });
     }
 
+    /* 4.7.38: correction of a payment already recorded (hours, reason) or its cancellation — the technician is told either way */
+    function openPayCorrectDialog(id, done) {
+        const p = Store.payments().find(x => x.id === id);
+        if (!p) return;
+        const H = Utils.hours, eur = Utils.eur, wk = weeks();
+        const rb = Store.withUser(p.userId, () => Hours.recoveryBalance());
+        const due = p.kind === "sunday" ? (rb.sundayPremium || 0) : (rb.toPay || 0), paidOthers = ((rb.paid && rb.paid[p.kind]) || 0) - p.hours;
+        const who = nameOf(p.userId);
+        UI.openSheet("<h2>" + E(t("pay.corr.title")) + '</h2><p class="info">' + E(who) + " · " + E(t("pay.kind." + p.kind, wk)) + "<br>" +
+            E(t("pay.corr.was", { date: Utils.dateDmy(p.at.slice(0, 10)), hours: H(p.hours), amount: p.amount ? eur(p.amount) : "—" })) + "</p>" +
+            '<label for="pcHours"><strong>' + E(t("pay.corr.hours")) + '</strong></label><div class="pay-field"><input id="pcHours" type="text" autocomplete="off" value="' + E(H(p.hours)) + '"><span>' + E(t("pay.dlg.unit")) + "</span></div>" +
+            '<div class="pay-preview" id="pcPrev" aria-live="polite"></div>' +
+            '<label for="pcWhy"><strong>' + E(t("pay.corr.reason")) + '</strong></label><input id="pcWhy" type="text" maxlength="200" autocomplete="off">' +
+            '<p class="banner" id="pcWarn">' + E(t("pay.corr.warn", { name: who })) + '</p><p class="error" id="pcErr" hidden></p>' +
+            '<div class="actions"><button type="button" class="button danger" id="pcCancelPay">' + E(t("pay.corr.cancelPay")) + '</button><span class="spacer"></span><button type="button" class="button" data-close>' + E(t("common.cancel")) +
+            '</button><button type="button" class="button primary" id="pcSave">' + E(t("pay.corr.save")) + "</button></div>", dlg => {
+            const input = dlg.querySelector("#pcHours"), prev = dlg.querySelector("#pcPrev"), err = dlg.querySelector("#pcErr"), save = dlg.querySelector("#pcSave");
+            const draw = () => {
+                const n = Utils.parseHours(input.value); err.hidden = true;
+                if (n === null || n <= 0) { prev.innerHTML = '<span class="error">' + E(t("pay.dlg.invalid")) + "</span>"; save.disabled = true; return; }
+                save.disabled = false;
+                prev.innerHTML = "<span>" + E(t("pay.dlg.youPay")) + "</span><b>" + E(H(n)) + "</b><span class=\"big\">" + E(t("pay.corr.after")) + '</span><b class="big">' + E(H(Math.max(0, due - paidOthers - n))) + "</b>" +
+                    (n > due - paidOthers + 0.004 ? '<span class="warning pay-over">' + E(t("pay.dlg.over", { n: H(Math.max(0, due - paidOthers)) })) + "</span>" : "");
+            };
+            input.addEventListener("input", draw);
+            save.addEventListener("click", () => {
+                const n = Utils.parseHours(input.value);
+                if (n === null || n <= 0) { draw(); return; }
+                const res = Store.correctPayment(id, n, dlg.querySelector("#pcWhy").value);
+                if (res !== true) { err.textContent = t("pay.err." + res); err.hidden = false; return; }
+                UI.closeSheet(); done();
+            });
+            dlg.querySelector("#pcCancelPay").addEventListener("click", () => {
+                if (!confirm(t("pay.confirmRemove"))) return;
+                Store.removePayment(id, dlg.querySelector("#pcWhy").value); UI.closeSheet(); done();
+            });
+            draw();
+        });
+    }
+
+    /* 4.7.38: the "Payment" tab of an employee's file (managers): key figures, one card per kind with its history and a correction button */
+    function payTabHtml(r, uid) {
+        const H = Utils.hours, eur = Utils.eur, wk = weeks(), today = Utils.isoLocal(Date.now());
+        const manage = Permissions.can("hours.payment.manage"), rate = Store.rateOn(uid, today), paidT = Store.paidTotals(uid), list = Store.payments(uid);
+        const kinds = [["sunday", r.sundayPremium || 0], ["campaign", r.toPay || 0]].filter(k => k[1] > 0.004 || (r.paid && r.paid[k[0]] > 0));
+        if (!kinds.length) return '<p class="info">' + E(t("team.pay.none")) + "</p>";
+        const totalDue = kinds.reduce((a, k) => a + Math.max(0, k[1]), 0), totalPaid = kinds.reduce((a, k) => a + ((r.paid && r.paid[k[0]]) || 0), 0);
+        const left = kinds.reduce((a, k) => a + Math.max(0, k[1] - ((r.paid && r.paid[k[0]]) || 0)), 0), pct = totalDue > 0 ? Math.min(100, Math.round(totalPaid / totalDue * 100)) : 100;
+        const kpi = (cls, k, v, sub) => '<div class="pt-kpi ' + cls + '"><small>' + E(k) + "</small><b>" + E(v) + "</b><span>" + E(sub) + "</span></div>";
+        const strip = '<div class="pt-kpis">' + kpi("pri", t("pay.t.left"), H(left), rate ? t("pay.t.leftSub", { amount: eur(left * rate) }) : t("pay.dlg.noRate")) +
+            kpi("", t("pay.t.paid"), H(totalPaid), manage ? t("pay.t.paidSub", { amount: eur(paidT.amount || 0), n: list.length }) : "") +
+            kpi("", t("pay.t.total"), H(totalDue), kinds.map(k => t("pay.kind." + k[0], wk) + " " + H(Math.max(0, k[1]))).join(" + ")) +
+            kpi("", t("pay.t.progress"), pct + " %", list.length ? t("pay.t.last", { date: Utils.dateDmy(list[0].at.slice(0, 10)) }) : t("pay.t.none")) + "</div>";
+        const cards = kinds.map(([k, due]) => {
+            const paid = (r.paid && r.paid[k]) || 0, rest = due - paid, p = due > 0 ? Math.max(0, Math.min(100, paid / due * 100)) : 100, done = rest <= 0.004;
+            const mine = list.filter(x => x.kind === k), amountPaid = mine.reduce((a, x) => a + (x.amount || 0), 0);
+            const weeksHtml = k === "campaign" && r.payWeeks && r.payWeeks.length ? '<details open><summary>' + E(t("pay.t.weeks")) + '</summary><div class="pt-weeks">' + r.payWeeks.map(w =>
+                '<div class="' + (w.v > 0.004 ? "" : "z") + '"><b>S' + w.week + "</b>" + (w.v > 0.004 ? E(H(w.v)) : "—") + "</div>").join("") + '</div><p class="info">' + E(t("pay.t.weeksInfo")) + "</p></details>" : "";
+            const hist = manage && mine.length ? "<details><summary>" + E(t("pay.t.hist", { n: mine.length })) + '</summary><div class="pt-hist">' + mine.map(x =>
+                '<div class="pt-hrow"><div class="pt-hmain"><b>' + Utils.dateDmy(x.at.slice(0, 10)) + "</b><small>" + E(t("pay.t.by", { name: nameOf(x.by) })) + (x.note ? " · " + E(x.note) : "") +
+                (x.corrected ? "<br>" + E(t("pay.corr.done", { date: Utils.dateDmy(x.corrected.at.slice(0, 10)), from: H(x.corrected.from) })) + (x.corrected.reason ? " · " + E(x.corrected.reason) : "") : "") + '</small></div><div class="pt-hnum"><b>' + H(x.hours) +
+                "</b><span>" + (x.amount ? E(eur(x.amount)) : "—") + '</span></div><button type="button" class="button mini" data-paycorr="' + E(x.id) + '">' + E(t("pay.corr.btn")) + "</button></div>").join("") + "</div></details>" : "";
+            return '<div class="pt-card"><div class="pt-hd"><h3>' + E(t("pay.kind." + k, wk)) + "</h3>" + UI.badge(done ? t("pay.settled") : t("pay.left", { n: H(rest) }), done ? "success" : "warning") + "</div>" +
+                '<div class="pay-bar" role="img" aria-label="' + Math.round(p) + ' %"><i class="' + (done ? "done" : "left") + '" style="width:' + p.toFixed(0) + '%"></i></div>' +
+                '<div class="pay-nums"><div><b>' + E(H(due)) + "</b>" + E(t("pay.due")) + "</div><div><b>" + E(H(paid)) + "</b>" + E(t("pay.paid")) + "</div><div><b>" + E(H(Math.max(0, rest))) + "</b>" + E(t("pay.rest")) + "</div></div>" +
+                (manage ? '<div class="pt-eur"><span>' + E(done ? t("pay.t.grossPaid") : t("pay.t.grossLeft")) + "</span><b>" + E(done ? eur(amountPaid) : rate ? eur(Math.max(0, rest) * rate) : "—") + "</b></div>" +
+                    '<div class="pt-acts"><button type="button" class="button primary"' + (done ? " disabled" : "") + ' data-pay="' + E(uid + "|" + k) + '">' + E(t("pay.btn")) + '</button> <button type="button" class="button" data-paysheet="' + E(uid) + '">' + E(t("pay.sheetTitle")) + "</button></div>" : "") + weeksHtml + hist + "</div>";
+        }).join("");
+        return strip + '<div class="pt-cards">' + cards + "</div>";
+    }
+
     /* 4.8: the director alone sees the detail of the payments (and can cancel one) */
     function paymentsHistoryHtml() {
         const list = Store.payments();
         if (!list.length) return "";
-        const eur = n => (Number(n) || 0).toLocaleString(I18n.language(), { style: "currency", currency: "EUR" });
+        const eur = Utils.eur;
         return "<h3>" + E(t("pay.history")) + '</h3><div class="scroll"><table class="table"><thead><tr><th>' + E(t("pay.h.date")) + "</th><th>" + E(t("admin.col.person")) + "</th><th>" + E(t("pay.h.kind")) +
             '</th><th class="num">' + E(t("pay.h.hours")) + '</th><th class="num">' + E(t("pay.col.amount")) + '</th><th></th></tr></thead><tbody>' + list.slice(0, 30).map(p =>
             "<tr><td>" + Utils.dateDmy(p.at.slice(0, 10)) + "</td><td>" + E(nameOf(p.userId)) + "</td><td>" + E(t("pay.kind." + p.kind, weeks())) + '</td><td class="num">' + Utils.hours(p.hours) +
@@ -818,8 +892,10 @@ const LeavePage = (() => {
     /* Tabs by permission: own requests first (who requests leave), calendar, team balances.
        4.7: the queue (opinion or decision) lives in "To validate" → Leave (queueInto) */
     function tabsOf() {
+        const declareOnly = !Permissions.can("leave.self.request") && Permissions.can("leave.self.declare");   /* 4.7.29: a manager declares his own absences, the calendar stays first */
         return (Permissions.can("leave.self.request") ? [["mine", t("cal.myTab")]] : [])
             .concat([["calendar", t("cal.title")]])
+            .concat(declareOnly ? [["mine", t("cal.myTab")]] : [])
             .concat(Permissions.canAny(["leave.global.view", "leave.team.view"]) ? [["balances", t("cal.balancesTab")]] : []);
     }
 
@@ -842,7 +918,7 @@ const LeavePage = (() => {
     function layout() {
         if (!tabsOf().some(x => x[0] === st.tab)) st.tab = tabsOf()[0][0];
         /* 3.0: "New request" for people who request leave, and for the managers (on behalf) */
-        const canNew = Permissions.can("leave.self.request") || isAdmin();
+        const canNew = Permissions.canAny(["leave.self.request", "leave.self.declare"]) || isAdmin();
         /* 4.1.4: the "+" sits at the end of the tab line (no line of its own) */
         root.innerHTML = UI.pageHeader(t("nav.leave"), t(seesTeam() ? "cal.subtitleAdmin" : "cal.subtitle")) +
             '<div class="tab-row">' + UI.tabs(tabsOf(), st.tab, "leave") +
@@ -936,5 +1012,5 @@ const LeavePage = (() => {
         if (root) layout();
     }
 
-    return { init, render, boardHtml, yearsHtml, setTab, getTab: () => st.tab, importCsv, exportList, openNewRequest, openDetail, queueInto, payRowsHtml, openPayDialog };
+    return { init, render, payTabHtml, openPayCorrectDialog, boardHtml, yearsHtml, setTab, getTab: () => st.tab, importCsv, exportList, openNewRequest, openDetail, queueInto, payRowsHtml, openPayDialog };
 })();

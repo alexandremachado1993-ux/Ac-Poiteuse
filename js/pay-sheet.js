@@ -15,7 +15,7 @@ const PaySheet = (() => {
     let msg = { cls: "", text: "" };
 
     const can = () => Permissions.can("hours.payment.manage");
-    const eur = n => (Number(n) || 0).toLocaleString(I18n.language(), { style: "currency", currency: "EUR" });
+    const eur = Utils.eur;
     const hh = n => Utils.hours(n);
 
     /* Technicians of the director's perimeter with what is due, paid and left (pure reading) */
@@ -128,5 +128,12 @@ const PaySheet = (() => {
         });
     }
 
-    return { can, build, sheetHtml, csvRows, markPaid, panelHtml, attach };
+    /* 4.7.38: the sheet of ONE person (employee file > Payment): same document, same figures; false when there is nothing to show */
+    function printOne(userId) {
+        if (!can()) return false;
+        const people = build().filter(x => x.user.id === userId);
+        return people.length ? print({ at: Utils.isoLocal(Date.now()), people }) : false;
+    }
+
+    return { can, build, printOne, personHtml, sheetHtml, csvRows, markPaid, panelHtml, attach };
 })();

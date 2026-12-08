@@ -118,7 +118,7 @@ const RegisterPanel = (() => {
 
     function loadViewer() {
         if (!RegisterMirror.available()) return Promise.resolve();
-        return RegisterMirror.current().then(snap => { viewer = snap ? { snap, sheet: 0, page: 0 } : { snap: null }; if (onChange) onChange(); }).catch(() => { viewer = { snap: null }; });
+        return RegisterMirror.current().then(snap => { viewer = snap ? { snap, sheet: 0, page: 0, q: "", ref: false } : { snap: null }; if (onChange) onChange(); }).catch(() => { viewer = { snap: null }; });
     }
 
     /* display of a numeric cell the way its Excel format shows it (dates, times, decimals, %); the exact value stays in the tooltip */
@@ -141,30 +141,57 @@ const RegisterPanel = (() => {
         return c.v;
     }
 
-    function viewerHtml() {
-        if (!viewer || !viewer.snap) return "";
+    /* 4.7.38: French decimals ("7,8"), right-aligned numbers, negatives in red; the exact value stays in the tooltip */
+    function cellView(c, styles) {
+        let out = String(shownValue(c, styles));
+        const plain = c.t === "n" && c.v !== undefined && /^-?\d+(\.\d+)?( %)?$/.test(out);   /* dates and times stay on the left */
+        if (plain) out = out.replace(".", ",");
+        return { text: out, num: plain, neg: plain && Number(c.v) < 0 };
+    }
+
+    /* The table itself (header row = first row of the sheet, kept in view with the first column) and its paging; redrawn alone by the search field */
+    function viewerBodyHtml() {
         const sh = viewer.snap.sheets[viewer.sheet], by = {}, rows = [];
         let maxCol = 0;
         Object.keys(sh.cells).forEach(ref => { const r = RegisterMirror.rowOf(ref); (by[r] = by[r] || {})[RegisterMirror.colNumber(ref)] = sh.cells[ref]; maxCol = Math.max(maxCol, RegisterMirror.colNumber(ref)); });
-        Object.keys(by).map(Number).sort((a, b) => a - b).forEach(r => rows.push(r));
+        const all = Object.keys(by).map(Number).sort((a, b) => a - b), headRow = all.shift(), q = (viewer.q || "").trim().toLowerCase();
+        const view = (r, i) => { const c = by[r][i + 1]; return c ? cellView(c, viewer.snap.styles) : null; };
+        all.forEach(r => { if (!q || Array.from({ length: maxCol }, (x, i) => (view(r, i) || { text: "" }).text).join(" ").toLowerCase().indexOf(q) >= 0) rows.push(r); });
         const pages = Math.max(1, Math.ceil(rows.length / PAGE)), page = Math.min(viewer.page, pages - 1), shown = rows.slice(page * PAGE, page * PAGE + PAGE);
+        viewer.page = page;
         const letter = n => { let s2 = ""; while (n > 0) { s2 = String.fromCharCode(65 + (n - 1) % 26) + s2; n = Math.floor((n - 1) / 26); } return s2; };
-        const head = "<tr><th></th>" + Array.from({ length: maxCol }, (x, i) => "<th>" + letter(i + 1) + "</th>").join("") + "</tr>";
-        const body = shown.map(r => "<tr><th>" + r + "</th>" + Array.from({ length: maxCol }, (x, i) => { const c = by[r][i + 1];
-            return c ? "<td title=\"" + E((c.f !== undefined ? "=" + (c.f || "(shared " + c.fsi + ")") + " → " : "") + (c.v === undefined ? "" : c.v)) + "\">" + E(shownValue(c, viewer.snap.styles)) + "</td>" : "<td></td>"; }).join("") + "</tr>").join("");
-        return '<div class="card reg-view"><h3>' + E(t("reg.mir.view.title")) + '</h3><p class="info">' + E(t("reg.mir.view.meta", { file: viewer.snap.file, date: Utils.dateDmy(Utils.isoLocal(new Date(viewer.snap.at).getTime())) })) + " " + E(t("reg.mir.view.note")) + "</p>" +
-            '<div class="actions"><select data-mirror="sheet" aria-label="' + E(t("reg.mir.col.sheet")) + '">' + viewer.snap.sheets.map((s2, i) => '<option value="' + i + '"' + (i === viewer.sheet ? " selected" : "") + ">" + E(s2.name) + "</option>").join("") + "</select>" +
-            '<button type="button" class="button mini" data-mirror="prev"' + (page ? "" : " disabled") + ">" + E(t("reg.mir.view.prev")) + '</button><span class="info">' + E(t("reg.mir.view.page", { from: page * PAGE + 1, to: Math.min(rows.length, page * PAGE + PAGE), n: rows.length })) +
-            '</span><button type="button" class="button mini" data-mirror="next"' + (page < pages - 1 ? "" : " disabled") + ">" + E(t("reg.mir.view.next")) + '</button></div><div class="scroll"><table class="table compact reg-grid"><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div></div>";
+        const cols = Array.from({ length: maxCol }, (x, i) => i);
+        const head = '<tr class="cl"><th class="rc"></th>' + cols.map(i => '<th class="fc-l' + (i === 0 ? " fc" : "") + '">' + letter(i + 1) + "</th>").join("") + "</tr>" +
+            (headRow ? '<tr><th class="rc">' + headRow + "</th>" + cols.map(i => { const v = view(headRow, i); return '<th class="' + (i === 0 ? "fc" : v && v.num ? "n" : "") + '">' + E(v ? v.text : "") + "</th>"; }).join("") + "</tr>" : "");
+        const body = shown.map(r => '<tr><td class="rc">' + r + "</td>" + cols.map(i => { const c = by[r][i + 1], v = c ? view(r, i) : null;
+            return "<td" + (i === 0 ? ' class="fc"' : v && v.num ? ' class="n' + (v.neg ? " neg" : "") + '"' : "") + (c ? ' title="' + E((c.f !== undefined ? "=" + (c.f || "(shared " + c.fsi + ")") + " → " : "") + (c.v === undefined ? "" : c.v)) + '"' : "") + ">" + E(v ? v.text : "") + "</td>"; }).join("") + "</tr>").join("");
+        return '<div class="reg-frame' + (viewer.ref ? "" : " hide-ref") + '"><table class="reg-grid"><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>" +
+            '<div class="reg-foot"><span class="info">' + E(rows.length ? t("reg.mir.view.page", { from: page * PAGE + 1, to: Math.min(rows.length, page * PAGE + PAGE), n: rows.length }) + (q ? t("reg.mir.view.filtered") : "") : t("reg.mir.view.noRows")) + "</span>" +
+            '<span><button type="button" class="button mini" data-mirror="prev"' + (page ? "" : " disabled") + ">" + E(t("reg.mir.view.prev")) + '</button> <button type="button" class="button mini" data-mirror="next"' + (page < pages - 1 ? "" : " disabled") + ">" + E(t("reg.mir.view.next")) + "</button></span></div>";
     }
 
-    /* the buttons of the copy: CSV of the anomalies, sheet choice and paging of the viewer */
+    function viewerHtml() {
+        if (!viewer || !viewer.snap) return "";
+        return '<div class="card reg-view"><h3>' + E(t("reg.mir.view.title")) + '</h3><p class="info">' + E(t("reg.mir.view.meta", { file: viewer.snap.file, date: Utils.dateDmy(Utils.isoLocal(new Date(viewer.snap.at).getTime())) })) + "</p><p class=\"info\">" + E(t("reg.mir.view.note")) + "</p>" +
+            '<div class="reg-tools"><div class="toggle" role="tablist" aria-label="' + E(t("reg.mir.col.sheet")) + '">' + viewer.snap.sheets.map((s2, i) => '<button type="button" role="tab" data-mirror="sheet" data-i="' + i + '" class="' + (i === viewer.sheet ? "active" : "") + '" aria-selected="' + (i === viewer.sheet) + '">' + E(s2.name) + "</button>").join("") + "</div>" +
+            '<input type="search" data-mirror="q" value="' + E(viewer.q || "") + '" placeholder="' + E(t("reg.mir.view.search")) + '" aria-label="' + E(t("reg.mir.view.search")) + '">' +
+            '<label class="check reg-ref"><input type="checkbox" data-mirror="ref"' + (viewer.ref ? " checked" : "") + "> " + E(t("reg.mir.view.refs")) + '</label></div><div id="regBody">' + viewerBodyHtml() + "</div></div>";
+    }
+
+    /* the buttons of the copy: CSV of the anomalies, sheet tabs, search, Excel marks and paging of the viewer */
     function wireMirror(root, redraw) {
+        const wireBody = () => root.querySelectorAll('#regBody [data-mirror]').forEach(el => {
+            const k = el.getAttribute("data-mirror");
+            if (k === "prev") el.addEventListener("click", () => { viewer.page = Math.max(0, viewer.page - 1); redrawBody(); });
+            else if (k === "next") el.addEventListener("click", () => { viewer.page += 1; redrawBody(); });
+        });
+        const redrawBody = () => { const b = root.querySelector("#regBody"); if (b) { b.innerHTML = viewerBodyHtml(); wireBody(); } };
+        wireBody();
         root.querySelectorAll("[data-mirror]").forEach(el => {
             const k = el.getAttribute("data-mirror");
-            if (k === "sheet") el.addEventListener("change", () => { viewer.sheet = +el.value; viewer.page = 0; redraw(); });
-            else if (k === "prev") el.addEventListener("click", () => { viewer.page = Math.max(0, viewer.page - 1); redraw(); });
-            else if (k === "next") el.addEventListener("click", () => { viewer.page += 1; redraw(); });
+            if (k === "sheet") el.addEventListener("click", () => { viewer.sheet = +el.dataset.i; viewer.page = 0; redraw(); });
+            else if (k === "q") el.addEventListener("input", () => { viewer.q = el.value; viewer.page = 0; redrawBody(); });
+            else if (k === "ref") el.addEventListener("change", () => { viewer.ref = el.checked; redrawBody(); });
             else if (k === "csv") el.addEventListener("click", () => {
                 const list = (mirrorOut && mirrorOut.analysis ? mirrorOut.analysis : mirror && mirror.analysis).anomalies;
                 const url = URL.createObjectURL(new Blob([RegisterMirror.anomaliesCsv(list)], { type: "text/csv;charset=utf-8" }));
@@ -217,7 +244,7 @@ const RegisterPanel = (() => {
 
     function boxHtml() {
         return (message.text ? '<p class="' + message.cls + '">' + E(message.text) + "</p>" : "") + (mirrorOut ? '<div class="card">' + mirrorReportHtml() + "</div>" : "") + (result ? '<div class="card">' + resultHtml(result) + "</div>" : "") +
-            (multi ? '<div class="card">' + tableHtml(multi) + "</div>" : "") + viewerHtml();
+            (multi ? '<div class="card">' + tableHtml(multi) + "</div>" : "");
     }
 
     function read(file) {
@@ -235,11 +262,13 @@ const RegisterPanel = (() => {
         });
     }
 
-    /* Wires the button and fills the box inside `root` (elements [data-regpanel] and #tmImportBox) */
+    /* Wires the button and fills the box inside `root` (elements [data-regpanel], #tmImportBox and #tmRegView) */
     function attach(root, redraw) {
         onChange = redraw;
         const box = root.querySelector("#tmImportBox");
+        const view = root.querySelector("#tmRegView");   /* the stored register sits below the page content */
         if (box) box.innerHTML = boxHtml();
+        if (view) view.innerHTML = viewerHtml();
         const q = k => root.querySelector(k === "live" ? "[data-live]" : '[data-regpanel="' + k + '"]');
         const open = q("open"), file = q("file");
         if (open && file) {
@@ -250,7 +279,7 @@ const RegisterPanel = (() => {
         if (ok) ok.addEventListener("click", () => { const m = multi, live = q("live"), opts = { replaceLive: !!(live && live.checked) }; multi = null; message = { cls: "", text: "" }; ok.disabled = true;
             confirm(m, opts).then(r => { result = r; if (onChange) onChange(); }); });
         if (no) no.addEventListener("click", () => { multi = null; result = null; mirrorOut = null; clearMirror(); message = { cls: "", text: "" }; if (onChange) onChange(); });
-        wireMirror(root, () => { if (box) { box.innerHTML = boxHtml(); attach(root, onChange); } });
+        wireMirror(root, () => { if (box) { attach(root, onChange); } });
         if (viewer === null && can()) loadViewer();
     }
 

@@ -287,6 +287,7 @@ const Hours = (() => {
         const registerMethod = Store.org().hoursMethod !== "countdown";
         let paidOT = { h25: 0, h50: 0 }, payReady = 0, payPending = 0, bankPending = 0, bank = 0, premiums = 0, premiumNight = 0, premiumHoliday = 0, premiumAbsence = 0, toPay = 0, sundayPremium = 0, valued = 0;
         let current = null;
+        const campWeeks = [], payWeeks = [];   /* 4.7.32: validated campaign weeks, to tell which ones are paid late; 4.7.38: every campaign week, for the payment tab */
         const entriesAll = Store.entries();
         const totals = { sunday: 0, holidayWorked: 0, absenceWorked: 0, night: 0, nightPremium: 0, h25: 0, h50: 0, v25: 0, v50: 0 };
         forEachWeek((w, sheet) => {
@@ -296,7 +297,7 @@ const Hours = (() => {
                     const v = s.register.valued + s.register.premiumsAfter;
                     valued += v;
                     const ready = Math.abs(v) < 1e-9 || weekReady(w, entriesAll);
-                    if (s.register.paid) { toPay += v; if (ready) payReady += v; else payPending += v; paidOT.h25 += s.overtime.h25; paidOT.h50 += s.overtime.h50; }
+                    if (s.register.paid) { payWeeks.push({ year: w.year, week: w.week, v }); toPay += v; if (ready) { payReady += v; campWeeks.push({ sun: isoDayOf(w.year, w.week, 6), v }); } else payPending += v; paidOT.h25 += s.overtime.h25; paidOT.h50 += s.overtime.h50; }
                     else { bank += v; if (!ready) bankPending += v; }
                     sundayPremium += s.register.sundayPremium;
                 } else bank += s.toRecover;
@@ -319,10 +320,18 @@ const Hours = (() => {
         const requested = timeOffTaken({ open: true }) + timeOffTaken({ after: upTo });
         const paidNow = Store.paidTotals().campaign || 0;
         const payInProgress = Math.max(0, payReady - paidNow), payPaid = Math.min(paidNow, Math.max(0, payReady));
+        /* 4.7.32: "late" = validated campaign hours still unpaid more than payLateDays after the end of their week (0 = rule off); payments cover the oldest weeks first */
+        const delay = Number(Store.org().payLateDays) || 0, todayIso = Utils.isoLocal(Date.now());
+        let cover = paidNow, payLate = 0;
+        campWeeks.sort((a, b) => (a.sun < b.sun ? -1 : 1)).forEach(c => {
+            const paid = Math.min(Math.max(cover, 0), Math.max(c.v, 0)), unpaid = Math.max(c.v, 0) - paid;
+            cover -= paid;
+            if (delay > 0 && unpaid > 1 / 120 && Utils.addDays(c.sun, delay) < todayIso) payLate += unpaid;
+        });
         /* register method (3.0): premiums are already inside the valued weeks → total = balance;
            countdown method (2.9.1): raw balance + night 25 % + holiday 50 % (+ leave worked 50 %) */
         return { method: registerMethod ? "register" : "countdown", bank, taken, balance, premiums, premiumNight, premiumHoliday, premiumAbsence,
-            total: registerMethod ? balance : balance + premiums, toPay, valued, sundayPremium, paidOvertime: paidOT, payReady, payPending, payInProgress, payPaid,
+            total: registerMethod ? balance : balance + premiums, toPay, valued, sundayPremium, paidOvertime: paidOT, payWeeks, payReady, payPending, payInProgress, payPaid, payLate,
             bankPending, requested, available: registerMethod ? bank - bankPending - taken - requested : balance + premiums, paid: Store.paidTotals(), counters: totals, current, upTo };
     }
 
@@ -499,6 +508,12 @@ const Hours = (() => {
     }
 
     /* Figures of one month for the current account: the sum of its weeks; leave and time off by calendar month */
+    /* 4.7.6: "all" / "some" / "" — hours of these weeks coming from an Excel import (weeks with hours only) */
+    function importedFlag(weeks) {
+        const withHours = weeks.filter(w => w.worked > 0);
+        return withHours.length && withHours.every(w => w.imported) ? "all" : withHours.some(w => w.imported) ? "some" : "";
+    }
+
     function monthFigures(year, m) {
         const entries = Store.entries(), settings = Store.settings(), now = Date.now();
         const register = Store.org().hoursMethod !== "countdown";
@@ -509,9 +524,38 @@ const Hours = (() => {
         r.leaveDays = leaveDaysBetween(first, last);
         r.weeks = weeks;
         /* 4.7.6: month whose hours come (all / partly) from an Excel import — weeks with hours only */
-        const withHours = weeks.filter(w => w.worked > 0);
-        r.imported = withHours.length && withHours.every(w => w.imported) ? "all" : withHours.some(w => w.imported) ? "some" : "";
+        r.imported = importedFlag(weeks);
         return r;
+    }
+
+    /* 4.7.33: figures for a RANGE OF WEEKS (ISO weeks of `year`, each attached to the month of its Thursday): one row per month touched,
+       the sum of its weeks inside the range — same figures as monthFigures, only the weeks chosen */
+    function isoWeeksIn(year) { return isoWeek(new Date(Date.UTC(year, 11, 28))).week; }
+    /* 4.7.34: rows (one per month) of the weeks inside any of the [from, to] ranges, e.g. off campaign = S1..S22 and S41..S53 */
+    function weekSetRows(year, ranges) {
+        const rows = [], inSet = w => ranges.some(r => w >= r[0] && w <= r[1]);
+        const m0 = Math.min.apply(null, ranges.map(r => monthOfWeek(year, r[0]).month)), m1 = Math.max.apply(null, ranges.map(r => monthOfWeek(year, r[1]).month));
+        for (let m = m0; m <= m1; m++) {
+            const weeks = monthFigures(year, m).weeks.filter(w => inSet(w.week));
+            if (!weeks.length) continue;
+            const r = sumFigures(weeks);
+            r.weeks = weeks;
+            r.imported = importedFlag(weeks);
+            rows.push(Object.assign({ month: m }, r));
+        }
+        return rows;
+    }
+    function weekRangeRows(year, wFrom, wTo) { return weekSetRows(year, [[wFrom, wTo]]); }
+    /* status of the campaign payment: "" (nothing due) / todo / part / done / late */
+    function payStatus(total, paid, late) {
+        const EPS = 1 / 120;
+        return total <= EPS ? "" : late > EPS ? "late" : total - paid <= EPS ? "done" : paid > EPS ? "part" : "todo";
+    }
+
+    /* 4.7.34: category 2 figures (to recover / taken / left) of a year — one place for the screen and the export */
+    function recoverySummary(years, balance, year, periodResult) {
+        const yr = (years && years.rows.find(r => r.year === year)) || null, isNow = !!(yr && years.current === year);
+        return { yr, isNow, toRec: yr ? yr.opening + yr.gained : periodResult, taken: yr ? yr.taken : 0, left: yr ? (isNow && balance ? balance.available : yr.closing) : 0 };
     }
 
     const sumFigures = rows => FIGURES.reduce((o, k) => { o[k] = rows.reduce((s, r) => s + r[k], 0); return o; }, {});
@@ -618,5 +662,5 @@ const Hours = (() => {
         dayTotal, sheetTotal, sundayTotal, nightTotal,
         weekCredits, overtime, counters, weekSummary, timeOffTaken, lastCompletedSunday, recoveryBalance, yearBalances, notifyCarryOver, otText, otHtml, payDetail,
         nightLast12Months, weeksOfMonth,
-        FIGURES, monthBounds, defaultContract, contractsOf, contractOn, monthlyHours, targetBetween, hoursBetween, yearProgress, weekFigures, monthFigures, sumFigures, leaveDaysBetween, absenceDaysBetween};
+        FIGURES, weekRangeRows, weekSetRows, recoverySummary, isoWeeksIn, payStatus, monthBounds, defaultContract, contractsOf, contractOn, monthlyHours, targetBetween, hoursBetween, yearProgress, weekFigures, monthFigures, sumFigures, leaveDaysBetween, absenceDaysBetween};
 })();

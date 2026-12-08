@@ -121,7 +121,7 @@ const TeamPage = (() => {
                     UI.kpi(t("lb.k.recover"), Utils.hours(f.rb.available), "briefcase", f.rb.available < 0 ? "danger" : "", t("lb.k.recoverSub", { taken: Utils.hours(f.rb.taken), days: Utils.days(f.rb.taken / (Store.org().dayHours || 7.8)) })) +
                     UI.kpi(t("lb.k.pay"), Utils.hours(Math.max(0, f.rb.toPay)), "reports", "", t("lb.k.paySub", { from: Store.org().paidOvertimeFromWeek, to: Store.org().paidOvertimeToWeek, left: Utils.hours(Math.max(0, f.rb.toPay - f.rb.payPaid)) }) + " · " + t("lb.r.toValidate") + " " + Utils.hours(f.rb.payPending)) +
                     '</div>' : fileTab === "sheet" ? '<p class="info">' + E(t(Permissions.can("timeclock.correction.approve") ? "team.sheetCorrectInfo" : "admin.readOnlyInfo")) + '</p><div id="tmSheet"></div>' :
-                    fileTab === "pay" ? (LeavePage.payRowsHtml(f.rb, x.id, true) || '<p class="info">' + E(t("team.pay.none")) + "</p>") : '<div class="card">')
+                    fileTab === "pay" ? LeavePage.payTabHtml(f.rb, x.id) : '<div class="card">')
                 : "") +
             (f && fileTab !== "info" ? "" : '<div class="grid-2"><label>' + E(t("team.jobTitle")) + '<input type="text" data-field="jobTitle" maxlength="80" value="' + E(x.jobTitle) + '"' + (manage ? "" : " disabled") + "></label>" +
             "<label>" + E(t("profile.hireDate")) + '<input type="date" data-field="hireDate" value="' + E(x.hireDate) + '"' + (manage ? "" : " disabled") + "></label>" +
@@ -162,7 +162,8 @@ const TeamPage = (() => {
                 (x ? "" : RegisterPanel.buttonHtml())) +
             '<p class="banner">' + E(t("admin.demoWarning")) + "</p>" + (x ? "" : '<div id="tmImportBox"></div>') +
             (canClockings() && !x ? UI.tabs([["clockings", t("team.tab.clockings")], ["people", t("team.tab.people")]], section, "team") : "") +
-            (x ? fileHtml(x) : section === "people" ? listHtml() : '<div id="tmClockings"></div>');
+            (x ? fileHtml(x) : section === "people" ? listHtml() : '<div id="tmClockings"></div>') +
+            (x ? "" : '<div id="tmRegView"></div>');
         if (!x) RegisterPanel.attach(root, render);   /* 4.8: whole-workbook import (team lead, quality, director) */
         if (!x && section === "clockings") {
             ClockingsPage.init(root.querySelector("#tmClockings"));
@@ -195,6 +196,8 @@ const TeamPage = (() => {
             if (!Store.updateUser(x.id, { sectionIds: ids })) { q("#tmMsg").className = "error"; q("#tmMsg").textContent = t("team.refused"); }
         }));
         root.querySelectorAll("[data-pay]").forEach(b => b.addEventListener("click", () => { const [uid, kind] = b.dataset.pay.split("|"); LeavePage.openPayDialog(uid, kind, render); }));
+        root.querySelectorAll("[data-paysheet]").forEach(b => b.addEventListener("click", () => PaySheet.printOne(b.dataset.paysheet)));
+        root.querySelectorAll("[data-paycorr]").forEach(b => b.addEventListener("click", () => LeavePage.openPayCorrectDialog(b.dataset.paycorr, render)));
         if (q("#tmGrant")) q("#tmGrant").addEventListener("click", () => AdminPanels.grantSheet(x.id, render));
         /* 4.5: contracts — saved as a whole list (a date per contract, the team rule before the first one) */
         const contracts = () => [].slice.call(root.querySelectorAll("tr[data-contract]")).map(tr => {
@@ -220,7 +223,7 @@ const TeamPage = (() => {
             const url = Store.documentData(b.dataset.docOpen);
             if (!url) return;
             const w = window.open("", "_blank");
-            if (w) w.document.write('<!DOCTYPE html><title>' + E(t("team.doc.title")) + '</title><body style="margin:0"><iframe src="' + url + '" style="border:0;width:100%;height:100vh"></iframe></body>');
+            if (w) w.document.write('<!DOCTYPE html><title>' + E(t("team.doc.title")) + '</title><body style="margin:0"><iframe src="' + E(url) + '" style="border:0;width:100%;height:100vh"></iframe></body>');
         }));
         root.querySelectorAll("[data-doc-remove]").forEach(b => b.addEventListener("click", () => { if (confirm(t("team.doc.confirmRemove"))) { Store.removeDocument(b.dataset.docRemove); render(); } }));
         if (q("#tmDocFile")) q("#tmDocFile").addEventListener("change", e => {

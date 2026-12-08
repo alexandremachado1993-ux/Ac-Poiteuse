@@ -126,10 +126,11 @@ const Store = (() => {
         sundayRate: 1,                /* 10.7: Sunday hours worked exceptionally, + 100 % (agreement art. 146), separate counter */
         /* ---- 3.0: leave (decisions of 10/11/2026, open points = proposals) ---- */
         leaveSingleDecision: true,    /* 10.1: the first decision of the team lead, the quality manager or the director is final */
-        calendarForTechnicians: "none", /* 10.2: "none" | "noReason" | "withReason" */
+        calendarForTechnicians: "noReason", /* 4.7.29: open by default ("Absent", no reason); was "none".  10.2: "none" | "noReason" | "withReason" */
         leaveNoticeShort: 2,          /* 1 day of leave → asked 2 days ahead */
         leaveNoticeMid: 7,            /* 10.4: 2 to 5 days → 1 week ahead */
         leaveNoticeLong: 14,          /* more than 5 days → 2 weeks ahead */
+        payLateDays: 0, leaveRemind1: 7, leaveRemind2: 3, leaveRemind3: 1,   /* 4.7.29: reminders to the deciders of a request still waiting (days before the start) */
         unlockEscalationDays: 5,      /* 4.9.1: a technician's unlock request left unanswered this long → the team lead is told and may take over */
         leaveNoticeBlocks: false,     /* 10.5: a late request is only flagged (true = refused) */
         idleLogoutMinutes: 15,        /* 3.0: automatic sign-out after 15 min without any action (0 = off) */
@@ -247,6 +248,8 @@ const Store = (() => {
         /* Team rules: kept when present; before 2.4 some lived in the personal
            settings: take them from the first account that had them. */
         out.org = Object.assign({}, DEFAULT_ORG, raw.org || {});
+        /* 4.7.29: the team calendar opens for everybody ("Absent" without the reason); an explicit choice made since stays */
+        if (!out.org.calendarOpened) { if (out.org.calendarForTechnicians === "none") out.org.calendarForTechnicians = "noReason"; out.org.calendarOpened = true; }
         /* 2.5: rule "saturdayHolidayReduces" renamed (weekend holidays), and the
            value of a day goes from 7.8 h (39 ÷ 5) to 39 ÷ 7 when it was the old default */
         if (raw.org && !raw.org.rulesVersion) {
@@ -1187,6 +1190,18 @@ const Store = (() => {
         return { days: n, required, given, late: given < required };
     }
 
+    /* 4.7.29: French paid-leave rules shown to the deciders (warnings, never a refusal by themselves):
+       - the taking period runs from 1 May to 31 October (a collective agreement may differ);
+       - one stretch of paid leave does not exceed 24 working days (4 weeks).
+       shortcut: holidays are left out of the count, so a stretch just above 24 may not be flagged. */
+    function legalFlags(r, ownerId) {
+        if (r.type !== "paid_leave") return { offPeriod: false, tooLong: false };
+        let off = false;
+        for (let t = Utils.utcDate(r.startDate), end = Utils.utcDate(r.endDate); t <= end && !off; t = new Date(t.getTime() + 86400000)) { const m = t.getUTCMonth(); off = m < 4 || m > 9; }
+        const n = typeof Leave !== "undefined" ? withUser(ownerId, () => Leave.workingDaysOf(r, profile())) : 0;
+        return { offPeriod: off, tooLong: n > 24 };
+    }
+
     /* Other people's leave overlapping these dates (approved or waiting) */
     function overlapsOf(r, ownerId) {
         const out = [];
@@ -1214,6 +1229,8 @@ const Store = (() => {
         r.lateNotice = notice.late;
         r.overlap = overlapsOf(r, ownerId).length > 0;
         r.overBalance = false;
+        r.remindSent = [];   /* new circuit (or new dates): the reminders start again */
+        Object.assign(r, legalFlags(r, ownerId));
         if (r.type === "paid_leave" && typeof Leave !== "undefined") {
             const b = withUser(ownerId, () => Leave.balance());
             r.overBalance = !!b && b.available - b.pending - Leave.workingDaysOf(r, withUser(ownerId, profile)) < -1e-9;
@@ -1235,7 +1252,7 @@ const Store = (() => {
         if (fields.__approvedHistory !== true && current) {
             /* own request: the right to request; on behalf (3.0): a manager who decides for that person */
             const ownerId = owner();
-            if (ownerId === current ? !allowed("leave.self.request")
+            if (ownerId === current ? !(allowed("leave.self.request") || allowed("leave.self.declare"))
                 : !(allowed("leave.global.approve") && Permissions.canSeeUser(current, ownerId) && Permissions.has(ownerId, "leave.self.request"))) return null;
         }
         if (REQUEST_TYPES.indexOf(fields.type) < 0) return null;
@@ -1248,6 +1265,7 @@ const Store = (() => {
             FamilyEvents.check(fields, u().requests, "") !== "") return null;
         if (fields.__approvedHistory !== true && fields.draft !== true && d().org.leaveNoticeBlocks && current === owner() &&
             noticeOf(fields, owner()).late) return null;   /* 10.5: late requests refused when the rule says so */
+        const declared = fields.__approvedHistory !== true && !!current && owner() === current && !allowed("leave.self.request") && allowed("leave.self.declare");
         const r = {
             id: Utils.uid("rq"),
             type: fields.type,
@@ -1269,7 +1287,9 @@ const Store = (() => {
         u().requests.push(r);
         if (r.status === "draft") {
             log("leave.created", owner(), null, { type: r.type, start: r.startDate, end: r.endDate });
-            if (!fields.draft) route(r, owner());
+            /* 4.7.29: a manager's own absence is declared (informs the calendar), no circuit */
+            if (declared) step(r, owner(), "approved", "", { decidedBy: (user(owner()) || {}).name || "", decidedAt: new Date().toISOString(), declared: true });
+            else if (!fields.draft) route(r, owner());
         }
         save(); notify();
         return copy(r);
@@ -1490,11 +1510,28 @@ const Store = (() => {
         return true;
     }
 
-    function removePayment(id) {
+    /* 4.7.38: a payment is cancelled or corrected (hours, note) by those who record payments; the technician is always told */
+    function removePayment(id, reason) {
         const p = d().payments.find(x => x.id === id);
         if (!p || !allowed("hours.payment.manage")) return false;
         d().payments = d().payments.filter(x => x.id !== id);
-        log("pay.removed", p.userId, { kind: p.kind, hours: p.hours }, null, "");
+        log("pay.removed", p.userId, { kind: p.kind, hours: p.hours }, null, String(reason || "").trim());
+        notifyUsers([p.userId], "pay.cancelled." + p.kind, { hours: Utils.hours(p.hours), name: (user(current) || {}).name });
+        save(); notify();
+        return true;
+    }
+    function correctPayment(id, hours, reason) {
+        const p = d().payments.find(x => x.id === id);
+        if (!p || !allowed("hours.payment.manage")) return "forbidden";
+        const n = Math.round(Number(hours) * 10000) / 10000, why = String(reason || "").trim().slice(0, 200);
+        if (!isFinite(n) || n <= 0) return "badHours";
+        if (Math.abs(n - p.hours) < 1e-9) return "same";
+        const before = { hours: p.hours, amount: p.amount };
+        p.amount = Math.round((p.hours ? (p.amount || 0) / p.hours : 0) * n * 100) / 100;   /* the rate of the day of the payment is kept */
+        p.hours = n;
+        p.corrected = { at: new Date().toISOString(), by: current, from: before.hours, reason: why };
+        log("pay.corrected", p.userId, before, { kind: p.kind, hours: n, amount: p.amount }, why);
+        notifyUsers([p.userId], "pay.corrected." + p.kind, { from: Utils.hours(before.hours), hours: Utils.hours(n), name: (user(current) || {}).name });
         save(); notify();
         return true;
     }
@@ -1808,6 +1845,36 @@ const Store = (() => {
     /* 4.8: rest alerts, once each — less than restDailyHours between two days, no weekly rest of restWeeklyHours in the
        last completed week, more than maxWeekHours worked this week. The technician AND the people who watch him
        (team lead, quality, director in his perimeter) are told. */
+    /* 4.7.29: reminders (default 7, 3 and 1 days before the start) to the deciders of a request STILL WAITING.
+       Only the tightest threshold reached is announced (a late request gets one prompt notice, no stale "7 days"),
+       never after the start, never for a decided or cancelled request, once per threshold. Silence is never an
+       approval. No server yet: it runs when the app is open on the deciders' device (check at opening, then every minute).
+       Saves and announces only when something was sent (a rebuild of the page every minute made iPhone pages jump). */
+    function checkLeaveReminders() {
+        const o = d().org, days = [o.leaveRemind1, o.leaveRemind2, o.leaveRemind3].map(Number).filter(n => n >= 0).sort((a, b) => b - a);
+        if (!days.length) return;
+        const today = Utils.utcDate(Utils.isoLocal(Date.now()));
+        let changed = false;
+        d().users.forEach(x => ((d().perUser[x.id] || {}).requests || []).forEach(r => {
+            if (!isOpenRequest(r)) return;
+            const left = Math.round((Utils.utcDate(r.startDate) - today) / 86400000);
+            if (left < 0) return;
+            const reached = days.filter(n => left <= n), sent = r.remindSent || (r.remindSent = []);
+            if (!reached.length) return;
+            const tight = Math.min.apply(null, reached), fire = sent.indexOf(tight) < 0;
+            const fresh = reached.filter(n => sent.indexOf(n) < 0);
+            if (!fresh.length) return;
+            fresh.forEach(n => sent.push(n)); changed = true;
+            if (!fire) return;
+            const idx = days.indexOf(tight);
+            const base = r.status === "pending_lead" ? leadsOf(x.id) : decidersOf(x.id);
+            const to = base.concat(idx >= 1 ? decidersOf(x.id) : []);
+            notifyUsers(to, idx === days.length - 1 ? "leave.remindUrgent" : "leave.remind", { name: x.name, from: Utils.dateDmy(r.startDate), to: Utils.dateDmy(r.endDate), days: left }, "", true);
+            log("leave.remind", x.id, null, { start: r.startDate, left, threshold: tight });
+        }));
+        if (changed) { save(); notify(); }
+    }
+
     function checkRest() {
         if (!current || owner() !== current || typeof Hours === "undefined" || typeof Segments === "undefined") return;
         const me = user(current);
@@ -1816,8 +1883,10 @@ const Store = (() => {
         const sent = u().restSent || (u().restSent = []);
         const done = u().entries.filter(e => e.start <= now && Segments.isCounted(e.category, settings()))
             .map(e => ({ start: e.start, end: e.end == null ? now : e.end })).sort((a, b) => a.start - b.start);
+        let changed = false;   /* 4.7.28: no save/notify (= no page rebuild) every minute when nothing was said */
         const tell = (key, type, params, audit) => {
             if (sent.indexOf(key) >= 0) return;
+            changed = true;
             sent.push(key); if (sent.length > 40) sent.splice(0, sent.length - 40);
             log(type === "clock.rest11" ? "clock.rest11" : type === "clock.rest35" ? "clock.rest35" : "clock.rest48", current, null, Object.assign({ key }, params));
             const who = watchersOf(current).concat([current]);
@@ -1858,7 +1927,7 @@ const Store = (() => {
             if (s.worked > o.maxWeekHours + 1e-9)
                 tell("r48-" + cur.year + "-" + cur.week, "clock.rest48", { week: String(cur.week), hours: Utils.hours(s.worked), limit: String(o.maxWeekHours) });
         }
-        save(); notify();
+        if (changed) { save(); notify(); }
     }
 
     /* Departure (or the end of the running activity). `at` (optional) ≤ now. */
@@ -2455,11 +2524,11 @@ const Store = (() => {
         profile, updateProfile, settings, updateSettings, DEFAULT_SETTINGS, org, updateOrg, DEFAULT_ORG,
         clients, client, addClient, updateClient, deleteClient,
         entries, entry, runningEntry, addEntry, updateEntry, deleteEntry, removeImportedEntries, removeLiveEntries, removeImportedRequests, declareHomeDay,
-        startClock, stopClock, checkWeekOver, checkRest, undoClock, undoLeft, nightPending, confirmNight, nightCheck, toggleFavoriteClient, absenceToday: () => copy(absenceToday()),
+        startClock, stopClock, checkWeekOver, checkRest, checkLeaveReminders, undoClock, undoLeft, nightPending, confirmNight, nightCheck, toggleFavoriteClient, absenceToday: () => copy(absenceToday()),
         WEEK_STATUSES, weekValidation, weekValidations, weekToSend, previousWeek, sendWeek, reviewWeek, lockWeek, weekLeadsOf,
         dayBlock, correctDay, requestCorrection, correctionRequests, closeCorrection,
         REQUEST_STATUSES, isOpenRequest, leadsOf, updateDraft, submitRequest, reviewRequest, cancelRequest,
-        canDecideLeave, noticeOf, requestCancellation, decideCancellation, requestCarryOver, carryOver, leaveMovements, paidTotals, payments, addPayment, removePayment, hourlyRates, rateOn, setRates, setHourlyRate, documents, addDocument, documentData, removeDocument, DOC_MAX,
+        canDecideLeave, noticeOf, requestCancellation, decideCancellation, requestCarryOver, carryOver, leaveMovements, paidTotals, payments, addPayment, removePayment, correctPayment, hourlyRates, rateOn, setRates, setHourlyRate, documents, addDocument, documentData, removeDocument, DOC_MAX,
         isAway, setAway, requestUnlock, checkUnlockOverdue, unlockOverdue, proposeHours, decideProposal, canDecideProposal, requestDeletion, askPasswordUnlock, clearPasswordUnlock, resetPassword, passwordResetters, requests, addRequest, addApprovedRequest, allRequests, decideRequest, deleteRequest, absencesOn,
         exportJson, importJson, lastPersonalRestore, REQUEST_TYPES, LEGACY_SETTINGS_KEYS,
         lastFullBackup

@@ -3,7 +3,7 @@ const {JSDOM}=require("jsdom");const fs=require("fs");const path=require("path")
 let ok=0,ko=0;const eq=(a,b,m)=>{if(JSON.stringify(a)===JSON.stringify(b))ok++;else{ko++;console.log("FAIL",m,"got",JSON.stringify(a).slice(0,200),"expected",JSON.stringify(b))}};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{try{
- const html=fs.readFileSync(path+"index.html","utf8").replace(/<script src="([^"]+)"><\/script>/g,(m,s)=>"<script>"+fs.readFileSync(path+s,"utf8")+"\n//# sourceURL="+s+"</script>");
+ const html=fs.readFileSync(path+"index.html","utf8").replace(/<script src="([^"]+)"( defer)?><\/script>/g,(m,s)=>"<script>"+fs.readFileSync(path+s,"utf8")+"\n//# sourceURL="+s+"</script>");
  const dom=new JSDOM(html,{runScripts:"dangerously",url:"https://example.app/index.html",pretendToBeVisual:true,beforeParse(w){w.TextEncoder=require("util").TextEncoder;Object.defineProperty(w,"crypto",{value:require("crypto").webcrypto});Object.defineProperty(w.navigator,"language",{value:"fr-FR"});
   w.confirm=()=>true;w.alert=()=>{};w.print=()=>{};w.scrollTo=()=>{};w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute("open","")};w.HTMLDialogElement.prototype.close=function(){this.removeAttribute("open")};w.URL.createObjectURL=()=>"blob:x";w.URL.revokeObjectURL=()=>{};}});
  const w=dom.window,doc=w.document;await sleep(50);
@@ -31,7 +31,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  // screen: choose Alexandre only, January 2026
  const chip=$$("#rpWho [data-who]").find(b=>b.dataset.who===alex);if(chip)chip.click();
  doc.querySelector("#rpYear").value="2026";doc.querySelector("#rpYear").dispatchEvent(new w.Event("change"));
- doc.querySelector("#rpFrom").value="0";doc.querySelector("#rpFrom").dispatchEvent(new w.Event("change"));
+ doc.querySelector('.pd-pill[data-tab="month"]').click();doc.querySelector("#rpFrom").value="0";doc.querySelector("#rpFrom").dispatchEvent(new w.Event("change"));
  doc.querySelector("#rpTo").value="1";doc.querySelector("#rpTo").dispatchEvent(new w.Event("change"));
  const row=$$("#page-reports tbody tr").find(r=>/Janvier/i.test(r.textContent));
  eq(!!row&&/Import Excel partiel/.test(row.textContent),true,"screen: January row tagged 'Import Excel partiel'");

@@ -41,7 +41,7 @@ eq(as(yann,()=>S.decideRequest(alex,r1.id,"rejected",yann,{comment:"x"})),false,
 // on behalf: managers yes, team lead no; managers never for themselves
 eq(as(yann,()=>S.withUser(dam,()=>S.addRequest({type:"time_off",startDate:"2026-12-07",endDate:"2026-12-07"})))!==null,true,"a manager files a request for a technician");
 eq(as(enr,()=>S.withUser(dam,()=>S.addRequest({type:"time_off",startDate:"2026-12-08",endDate:"2026-12-08"}))),null,"the team lead does not file requests for others (3)");
-eq(as(enr,()=>S.addRequest({type:"paid_leave",startDate:"2026-12-21",endDate:"2026-12-21"})),null,"the team lead requests no leave for himself");
+eq((as(enr,()=>S.addRequest({type:"paid_leave",startDate:"2026-12-21",endDate:"2026-12-21"}))||{}).declared,true,"the team lead declares his own absence (4.7.29)");
 // types
 eq(S.addRequest({type:"other",startDate:"2027-01-11",endDate:"2027-01-11"}),null,"\"other\" without comment refused");
 eq(!!S.addRequest({type:"other",startDate:"2027-01-11",endDate:"2027-01-11",comment:"moving house"}),true,"\"other\" with a comment");

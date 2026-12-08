@@ -31,7 +31,7 @@ const Permissions = (() => {
     const ALL = [
         "timeclock.self", "timeclock.team.view", "timeclock.global.view", "timeclock.report_issue",
         "timeclock.correction.request", "timeclock.correction.approve", "timeclock.correction.audit", "timeclock.import",
-        "leave.self.request", "leave.self.view", "leave.team.view", "leave.team.review",
+        "leave.self.request", "leave.self.view", "leave.self.declare", "leave.team.view", "leave.team.review",
         "leave.global.view", "leave.global.approve", "leave.global.audit", "leave.balance.manage",
         "employees.team.view", "employees.global.view", "employees.manage",
         "reports.self.view", "reports.team.view", "reports.global.view", "reports.export",
@@ -64,13 +64,13 @@ const Permissions = (() => {
        Quality manager and director do not manage their own leave in the app. */
     const LEAD = ["timeclock.team.view", "timeclock.import", "timeclock.report_issue", "timeclock.correction.request",
         "leave.team.view", "leave.team.review", "leave.team.approve", "employees.team.view", "reports.self.view", "reports.team.view", "permissions.request",
-        "timesheet.week.review", "password.team.reset"];
+        "timesheet.week.review", "password.team.reset", "leave.self.declare"];
     /* 4.1.6 (13/11/2026): both managers (quality + director) have ALL the rights — same list for both */
     const MANAGER = ["timeclock.team.view", "timeclock.import", "timeclock.global.view", "timeclock.correction.audit", "timeclock.correction.request", "timeclock.correction.approve",
         "leave.team.view", "leave.global.view", "leave.global.approve", "leave.global.audit", "leave.balance.manage", "employees.team.view", "employees.global.view",
         "employees.manage", "reports.self.view", "reports.team.view", "reports.global.view", "reports.export", "settings.view", "settings.manage",
         "permissions.manage", "permissions.request", "audit.view", "timesheet.week.lock", "backups.manage", "absence.sensitive.view",
-        "hours.payment.manage"];   /* 4.7.26: the quality manager records payments like the director; "permissions.request": to obtain a right from the other manager */
+        "hours.payment.manage", "leave.self.declare"];   /* 4.7.29: "leave.self.declare": own absences, no approval circuit; 4.7.26: the quality manager records payments like the director; "permissions.request": to obtain a right from the other manager */
     const ROLE_DEFAULTS = {
         technician: TECH,
         team_lead: LEAD,

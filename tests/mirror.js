@@ -5,7 +5,7 @@ const eq=(a,b,m)=>JSON.stringify(a)===JSON.stringify(b)?ok++:(ko++,console.log("
 const REG=process.env.ACP_REGISTER;
 if(!REG||!fs.existsSync(REG)){console.log("   (skipped: ACP_REGISTER missing)");console.log("OK 0 KO 0");process.exit(0);}
 const {JSDOM}=require(path.join(__dirname,"node_modules/jsdom"));const root=path.join(__dirname,"..");
-const html=fs.readFileSync(path.join(root,"index.html"),"utf8").replace(/<script src="([^"]+)"><\/script>/g,(m,s)=>"<script>"+fs.readFileSync(path.join(root,s),"utf8")+"\n//# sourceURL="+s+"</script>");
+const html=fs.readFileSync(path.join(root,"index.html"),"utf8").replace(/<script src="([^"]+)"( defer)?><\/script>/g,(m,s)=>"<script>"+fs.readFileSync(path.join(root,s),"utf8")+"\n//# sourceURL="+s+"</script>");
 const dom=new JSDOM(html,{runScripts:"dangerously",url:"https://example.netlify.app/index.html",pretendToBeVisual:true,beforeParse(w){w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;
  Object.defineProperty(w,"crypto",{value:require("crypto").webcrypto});w.DecompressionStream=DecompressionStream;w.Blob=Blob;w.Response=Response;}});
 const w=dom.window;

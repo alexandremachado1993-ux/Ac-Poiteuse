@@ -15,7 +15,7 @@ const SettingsPage = (() => {
 
     const E = Utils.escape;
     const t = I18n.t;
-    const APP_VERSION = "4.7.27";
+    const APP_VERSION = "4.7.38";
     let root = null;
     let tab = "profile";
 
@@ -325,6 +325,10 @@ const RulesPanel = (() => {
             ["leaveNoticeShort", "number", "config.leaveNoticeShort", { step: 1, min: 0, max: 90 }],
             ["leaveNoticeMid", "number", "config.leaveNoticeMid", { step: 1, min: 0, max: 90 }],
             ["leaveNoticeLong", "number", "config.leaveNoticeLong", { step: 1, min: 0, max: 120 }],
+            ["leaveRemind1", "number", "config.leaveRemind1", { step: 1, min: 0, max: 60 }],
+            ["leaveRemind2", "number", "config.leaveRemind2", { step: 1, min: 0, max: 60 }],
+            ["leaveRemind3", "number", "config.leaveRemind3", { step: 1, min: 0, max: 60 }],
+            ["payLateDays", "number", "config.payLateDays", { step: 1, min: 0, max: 120 }],
             ["unlockEscalationDays", "number", "config.unlockEscalationDays", { step: 1, min: 1, max: 60 }],
             ["leaveNoticeBlocks", "check", "config.leaveNoticeBlocks"]]],
         /* 4.7.11: family-event leave of the metallurgy convention: the managers tick what technicians may request (family-events.js) */

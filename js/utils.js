@@ -81,6 +81,9 @@ const Utils = (() => {
     }
 
     /* "YYYY-MM-DD" → "DD/MM/YYYY" (format used in every language and in CSV files) */
+    /* amount in euros, in the language of the app (one definition for the pay sheet and the balances page) */
+    function eur(n) { return (Number(n) || 0).toLocaleString(I18n.language(), { style: "currency", currency: "EUR" }); }
+
     function dateDmy(iso) {
         const p = iso.split("-");
         return p[2] + "/" + p[1] + "/" + p[0];
@@ -248,6 +251,6 @@ const Utils = (() => {
     return {
         pad, isoLocal, localDate, utcDate, addDays, timestamp,
         hm, hours, parseHours, stopwatch, clock, dateDmy, dayName, longDate, monthName, dateTime, days, printHtml,
-        escape, simplify, uid, download, readText, parseCsv, toCsv, parseDate, parseTime, vibrate
+        escape, simplify, uid, eur, download, readText, parseCsv, toCsv, parseDate, parseTime, vibrate
     };
 })();

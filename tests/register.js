@@ -10,7 +10,7 @@ const near=(a,b,m,t=0.01)=>{if(Math.abs(a-b)<=t)ok++;else{ko++;console.log("FAIL
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const REG=process.env.ACP_REGISTER||require("path").join(__dirname,"data","2026_Registres_Heures_1.xlsx");
 if(!fs.existsSync(REG)){console.log("SKIPPED register test: file not found ("+REG+"). Set ACP_REGISTER to the managers' register to run it.");console.log("OK 0 KO 0");process.exit(0);}
-const html=fs.readFileSync(path+"index.html","utf8").replace(/<script src="([^"]+)"><\/script>/g,(m,s)=>"<script>"+fs.readFileSync(path+s,"utf8")+"\n//# sourceURL="+s+"</script>");
+const html=fs.readFileSync(path+"index.html","utf8").replace(/<script src="([^"]+)"( defer)?><\/script>/g,(m,s)=>"<script>"+fs.readFileSync(path+s,"utf8")+"\n//# sourceURL="+s+"</script>");
 const errors=[];
 const dom=new JSDOM(html,{runScripts:"dangerously",url:"https://example.netlify.app/index.html#dashboard",pretendToBeVisual:true,
  beforeParse(w){w.TextEncoder=require("util").TextEncoder;w.TextDecoder=require("util").TextDecoder;Object.defineProperty(w,"crypto",{value:require("crypto").webcrypto});

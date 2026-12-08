@@ -225,8 +225,14 @@ const App = (() => {
     function refreshPage() {
         if (!signedIn || !initialised[activePage]) return;
         const p = PAGES[activePage];
-        if (LIGHT_REFRESH[activePage] && p.refresh) p.refresh();
-        else p.render();
+        keepScroll(() => { if (LIGHT_REFRESH[activePage] && p.refresh) p.refresh(); else p.render(); });
+    }
+
+    /* 4.7.28: rebuilding a page must not send the reader back to the top (Safari on iPhone has no scroll anchoring) */
+    function keepScroll(fn) {
+        const y = window.scrollY;
+        fn();
+        if (y > 0 && Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
     }
 
     /* "#leave/requests" → ["leave", "requests"] */
@@ -262,6 +268,7 @@ const App = (() => {
     }
 
     function checkReminders() {
+        if (signedIn) Store.checkLeaveReminders();   /* 4.7.29: waiting leave requests, for the deciders */
         if (!signedIn || !Permissions.can("timeclock.self")) return;   /* reminders only for accounts that clock */
         Reminders.check();
         showAlerts();
@@ -314,7 +321,7 @@ const App = (() => {
             if (minute !== lastMinute) {
                 lastMinute = minute;
                 checkReminders();
-                if (activePage === "clock" && initialised.clock) ClockPage.render();
+                if (activePage === "clock" && initialised.clock) keepScroll(() => ClockPage.render());
             }
         }, 1000);
     }
@@ -494,6 +501,14 @@ const App = (() => {
         ov.querySelector("[data-upd=pct]").textContent = pct + " %";
         ov.querySelector("[data-upd=files]").textContent = t("app.upd.files", { n: done, total });
     }
+    /* 4.7.29: bar to 100 % (a light update ends in under a second: the window stayed too short to be seen) */
+    function updFull() {
+        const ov = document.getElementById("updateModal");
+        if (!ov || !ov.querySelector(".upd-bar")) return;
+        ov.querySelector(".upd-bar i").style.width = "100%";
+        ov.querySelector(".upd-bar").classList.remove("ind");
+        ov.querySelector("[data-upd=pct]").textContent = "100 %";
+    }
     function updBusy() {
         updShow("download", t("app.upd.doing"), t("app.upd.keepOpen"),
             '<div class="upd-bar ind"><i></i></div><div class="upd-meta"><span>' + E(t("app.upd.dl")) + '</span><span><b data-upd="pct"></b> <span data-upd="files"></span></span></div>', "", false);
@@ -523,9 +538,15 @@ const App = (() => {
     /* The new worker downloads every file (progress messages), then takes over; the page reloads on the new version. */
     async function applyUpdate(latest) {
         updBusy();
+        const t0 = Date.now();
         const sw = navigator.serviceWorker;
         const onMsg = e => { const d = e.data || {}; if (d.type === "mtk-progress") updProgress(d.done, d.total); };
-        const finish = () => { mem(DONE_KEY, latest); mem(LATER_KEY, null); location.reload(); };
+        const finish = async () => {
+            updFull();
+            const wait = 2200 - (Date.now() - t0);   /* the bar stays visible at least 2.2 s, even for a light update */
+            if (wait > 0) await new Promise(ok => setTimeout(ok, wait));
+            mem(DONE_KEY, latest); mem(LATER_KEY, null); location.reload();
+        };
         if (!sw) { finish(); return; }
         sw.addEventListener("message", onMsg);
         try {

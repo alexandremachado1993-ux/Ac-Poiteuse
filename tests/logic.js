@@ -105,9 +105,9 @@ eq(S.withUser(alex,()=>[S.requests().find(r=>r.id===pend.id).status,S.requests()
 S.setCurrentUser(jer);eq(S.decideRequest(alex,pend.id,"rejected",jer,{comment:"x"}),false,"already decided");S.setCurrentUser(alex);
 near(base(2026,43,null),39-2*D,"approved leave 19/10 + time off 20/10 credited");
 // 3.0: the managers do not manage their own leave in the app
-S.setCurrentUser(yann);eq(S.addRequest({type:"paid_leave",startDate:"2026-12-01",endDate:"2026-12-01"}),null,"no own leave request for a manager (3.0)");
+S.setCurrentUser(yann);eq((S.addRequest({type:"paid_leave",startDate:"2026-12-01",endDate:"2026-12-01"})||{}).declared,true,"a manager declares his own absence (4.7.29)");
 eq(S.entries().length,0,"accounts are separate (Yann has no entries)");
-eq(S.allRequests().length,5,"allRequests across accounts (5 Alexandre, one of them cancelled and kept)");
+eq(S.allRequests().length,6,"allRequests across accounts (5 Alexandre, one of them cancelled and kept, + 1 declared by a manager)");
 // withUser reads another account without switching
 eq(S.withUser(alex,()=>S.entries().length)>0 && S.currentUserId()===yann,true,"withUser");
 // addUser / duplicate
