@@ -1553,6 +1553,7 @@ const Store = (() => {
         const before = { awayFrom: x.awayFrom || "", awayTo: x.awayTo || "" };
         x.awayFrom = from || ""; x.awayTo = to || "";
         log("user.away", current, before, { awayFrom: x.awayFrom, awayTo: x.awayTo });
+        refreshRelays();
         save(); notify();
         return true;
     }
@@ -1572,6 +1573,7 @@ const Store = (() => {
         if (!x || !allowed("leave.self.declare")) return "forbidden";
         if (!(from && to && from <= to)) return "badDates";
         dropAwayRequest(x);
+        revokeRelaysBy(current);   /* an edited absence re-decides its relay */
         if (opts.calendar !== false) {
             const r = addRequest({ type: "other", startDate: from, endDate: to, comment: String(opts.comment || "").trim() || "—" });
             if (!r) return "forbidden";
@@ -1580,8 +1582,128 @@ const Store = (() => {
         const replace = opts.replace !== false;
         setAway(replace ? from : "", replace ? to : "");
         if (replace) notifyUsers(decidersOf(current), "away.declared", { name: x.name, from: Utils.dateDmy(from), to: Utils.dateDmy(to) }, "#leave");
+        /* 4.7.52: temporary manager for the days nobody else is there (only with the replacement option: the relay follows the recorded absence) */
+        if (replace && opts.relay && opts.relay.userId) {
+            const gap = uncoveredPeriod(current, from, to);
+            if (gap) assignRelay({ userId: opts.relay.userId, rights: opts.relay.rights, from: gap.from, to: gap.to });
+        } else if (replace && Permissions.can("leave.global.approve")) {
+            /* 4.7.54: no relay handed over although nobody else is there: the other managers are told (they read it on return) */
+            const gap = uncoveredPeriod(current, from, to);
+            if (gap) notifyUsers(d().users.filter(y => y.id !== current && y.accountStatus !== "disabled" && Permissions.has(y.id, "leave.global.approve")).map(y => y.id),
+                "relay.none", { name: x.name, from: Utils.dateDmy(gap.from), to: Utils.dateDmy(gap.to) }, "#leave");
+        }
         save(); notify();
         return true;
+    }
+
+    /* ---------------- Temporary manager ("relay") when no manager is left (4.7.52) ----------------
+       The days of [from, to] where every other manager is away. Returns { from, to, away: [names] } or null.
+       shortcut: first to last uncovered day, enough with two managers (a third manager could leave holes); revisit if a third manager is added. */
+    const RELAY_RIGHTS = ["hours.payment.manage", "timeclock.correction.approve", "timesheet.week.lock", "leave.global.view"];
+    const RELAY_DEFAULT = RELAY_RIGHTS.slice(0, 3);
+    function uncoveredPeriod(uid, from, to) {
+        if (!from || !to || to < from) return null;
+        const others = d().users.filter(x => x.id !== uid && x.accountStatus !== "disabled" && Permissions.has(x.id, "leave.global.approve"));
+        let first = "", last = "";
+        for (let day = from, n = 0; day <= to && n < 400; day = Utils.addDays(day, 1), n++)
+            if (others.every(x => isAway(x.id, day))) { if (!first) first = day; last = day; }
+        if (!first) return null;
+        return { from: first, to: last, away: others.filter(x => x.awayFrom && x.awayFrom <= last && x.awayTo >= first).map(x => x.name) };
+    }
+    /* team leads who could take the relay, the freest first (days away inside the period), then the widest perimeter */
+    function relayCandidates(from, to) {
+        const awayDays = id => { let n = 0; for (let day = from, i = 0; day <= to && i < 400; day = Utils.addDays(day, 1), i++) if (isAway(id, day)) n++; return n; };
+        return d().users.filter(x => x.accountStatus !== "disabled" && x.role === "team_lead" && x.id !== current)
+            .map(x => ({ id: x.id, name: x.name, busy: awayDays(x.id), scope: d().users.filter(y => Permissions.canSeeUser(x.id, y.id)).length }))
+            .sort((a, b) => a.busy - b.busy || b.scope - a.scope);
+    }
+    /* grants the relay: only rights of the list that the giver holds, temporary, one notification */
+    function assignRelay(f) {
+        if (!allowed("permissions.manage") || !f || !f.userId || f.userId === current) return "forbidden";
+        const x = d().users.find(y => y.id === f.userId), me = d().users.find(y => y.id === current);
+        if (!x || !me || x.accountStatus === "disabled") return "unknownUser";
+        const rights = (f.rights || []).filter(r => RELAY_RIGHTS.indexOf(r) >= 0 && allowed(r));
+        if (!rights.length) return "noRights";
+        if (!(f.from && f.to && f.from <= f.to)) return "badDates";
+        const others = d().users.filter(y => y.id !== current && y.accountStatus !== "disabled" && Permissions.has(y.id, "leave.global.approve"));
+        const names = [me.name].concat(others.filter(y => y.awayFrom && y.awayFrom <= f.to && y.awayTo >= f.from).map(y => y.name)).map(n => String(n).split(" ")[0]).join(" / ");
+        const reason = I18n.t("relay.reason", { names });
+        rights.forEach(permission => {
+            const g = { id: Utils.uid("gr"), userId: x.id, permission, kind: "temporary", start: f.from, end: f.to, grantedBy: current, grantedAt: new Date().toISOString(),
+                reason, requestId: "", relayOf: current, revokedAt: null, revokedBy: "", revokeReason: "" };
+            d().grants.push(g);
+            log("permission.granted", g.userId, null, { permission, kind: "temporary", start: f.from, end: f.to }, reason);
+        });
+        const par = { name: me.name, who: x.name, from: Utils.dateDmy(f.from), to: Utils.dateDmy(f.to) };
+        notifyUsers([x.id], "relay.assigned", par, "#leave");
+        notifyUsers(others.map(y => y.id).filter(id => id !== x.id), "relay.info", par, "#leave");
+        return true;
+    }
+    /* after any absence change: the relays follow the uncovered period of the manager who gave them (shortened, or withdrawn when it is gone) */
+    function refreshRelays() {
+        const today = Utils.isoLocal(Date.now()), ended = {};
+        d().grants.filter(g => g.relayOf && !g.revokedAt && g.end >= today).forEach(g => {
+            const m = d().users.find(y => y.id === g.relayOf);
+            const gap = m && m.awayFrom && m.awayTo ? uncoveredPeriod(m.id, m.awayFrom, m.awayTo) : null;
+            if (!gap || gap.to < today) {
+                g.revokedAt = new Date().toISOString(); g.revokedBy = current || ""; g.revokeReason = I18n.t("relay.revoked");
+                log("permission.revoked", g.userId, { permission: g.permission }, null, g.revokeReason);
+                ended[g.userId] = m ? m.name : "";
+            } else if (gap.from !== g.start || gap.to !== g.end) {
+                log("permission.granted", g.userId, { start: g.start, end: g.end }, { permission: g.permission, kind: "temporary", start: gap.from, end: gap.to }, g.reason);
+                g.start = gap.from; g.end = gap.to;
+            }
+        });
+        Object.keys(ended).forEach(id => notifyUsers([id], "relay.ended", { name: ended[id] }, "#leave"));
+    }
+    function revokeRelaysBy(uid) {
+        d().grants.filter(g => g.relayOf === uid && !g.revokedAt).forEach(g => {
+            g.revokedAt = new Date().toISOString(); g.revokedBy = current || ""; g.revokeReason = I18n.t("relay.revoked");
+            log("permission.revoked", g.userId, { permission: g.permission }, null, g.revokeReason);
+        });
+    }
+    /* active or coming relays of a person (as the one who holds them): [{ from, to, by, rights }] */
+    function relaysFor(uid) {
+        const today = Utils.isoLocal(Date.now()), out = {};
+        d().grants.filter(g => g.relayOf && g.userId === uid && !g.revokedAt && g.end >= today).forEach(g => {
+            const k = g.relayOf + g.start + g.end, m = d().users.find(y => y.id === g.relayOf);
+            (out[k] = out[k] || { from: g.start, to: g.end, by: m ? m.name : "", rights: [] }).rights.push(g.permission);
+        });
+        return Object.keys(out).map(k => out[k]).sort((a, b) => a.from.localeCompare(b.from));
+    }
+    /* relays given by a person (to pre-fill the absence window when it is edited) */
+    function relaysBy(uid) {
+        const today = Utils.isoLocal(Date.now());
+        return d().grants.filter(g => g.relayOf === uid && !g.revokedAt && g.end >= today).map(g => ({ userId: g.userId, permission: g.permission, from: g.start, to: g.end }));
+    }
+    /* 4.7.52: people who decide (managers, team leads) away from today on, with who holds their relay */
+    function staffAway() {
+        const today = Utils.isoLocal(Date.now());
+        return d().users.filter(x => x.accountStatus !== "disabled" && x.awayFrom && x.awayTo && x.awayTo >= today && (x.role === "team_lead" || Permissions.has(x.id, "leave.global.approve")))
+            .map(x => ({ id: x.id, name: x.name, from: x.awayFrom, to: x.awayTo,
+                relayTo: relaysBy(x.id).map(r => r.userId).filter((v, i, a) => a.indexOf(v) === i).map(id => (d().users.find(u => u.id === id) || {}).name).filter(Boolean) }));
+    }
+    /* first run of days (inside from..to) when every manager and team lead is away */
+    function noOneInCharge(from, to) {
+        if (!from || !to || to < from) return null;
+        const who = d().users.filter(x => x.accountStatus !== "disabled" && (x.role === "team_lead" || Permissions.has(x.id, "leave.global.approve")));
+        if (!who.length) return null;
+        let first = "", last = "";
+        for (let day = from, n = 0; day <= to && n < 400; day = Utils.addDays(day, 1), n++) {
+            if (who.every(x => isAway(x.id, day))) { if (!first) first = day; last = day; } else if (first) break;
+        }
+        return first ? { from: first, to: last } : null;
+    }
+    const technicians = () => d().users.filter(x => x.accountStatus !== "disabled" && x.role === "technician").map(x => ({ id: x.id, name: x.name, email: x.email || "", phone: x.phone || "" }));
+    /* tells every technician that nobody is in charge. shortcut: in-app notification only, the real e-mail and SMS need a server (platform not chosen yet) */
+    function announceNoManager(f) {
+        const me = d().users.find(x => x.id === current);
+        if (!me || !(me.role === "team_lead" || allowed("leave.global.approve")) || !f || !f.from || !f.to) return "forbidden";
+        const contact = String(f.contact || "").trim().slice(0, 160), list = technicians();
+        notifyUsers(list.map(x => x.id), contact ? "relay.nomanagerContact" : "relay.nomanager", { from: Utils.dateDmy(f.from), to: Utils.dateDmy(f.to), contact }, "#leave");
+        log("away.noManager", current, null, { from: f.from, to: f.to, contact, to_n: list.length });
+        save(); notify();
+        return list;
     }
     function clearAway() {
         const x = d().users.find(y => y.id === current);
@@ -2266,6 +2388,24 @@ const Store = (() => {
         return true;
     }
 
+    /* 4.7.47: year-end payment alert — the people who record payments are told, once per amount, what a technician still has to be paid (link: his file, Payment tab) */
+    function noticePayYearEnd(userId, year, hours, key) {
+        if (d().notifications.some(n => n.type === "pay.yearEnd" && n.params.userId === userId && n.params.key === key)) return false;
+        const u = user(userId);
+        notifyUsers(usersWith("hours.payment.manage"), "pay.yearEnd", { userId, key, year, hours: Utils.hours(hours), name: u ? u.name : "" }, "#team/" + userId, true);
+        save(); notify();
+        return true;
+    }
+
+    /* 4.7.47: "Inform the technicians" — each one gets what is still due to him (people who record payments only); returns how many were told */
+    function noticePayDue(items) {
+        if (!allowed("hours.payment.manage")) return 0;
+        const list = items.filter(x => x.hours > 1 / 120 && user(x.userId));
+        list.forEach(x => notifyUsers([x.userId], "pay.due", { hours: Utils.hours(x.hours), name: (user(current) || {}).name || "" }, "#leave", true));
+        if (list.length) { save(); notify(); }
+        return list.length;
+    }
+
     function usersWith(permission) {
         return d().users.filter(u => typeof Permissions !== "undefined" && Permissions.has(u.id, permission)).map(u => u.id);
     }
@@ -2553,7 +2693,7 @@ const Store = (() => {
     return {
         load, onChange, batch, readFailed: () => readFailed, users, user, addUser, updateUser, setCurrentUser, currentUserId, withUser, ROLES,
         grants, grant, revokeGrant, accessRequests, requestAccess, decideAccess, answerAccess,
-        notifications, markNotificationsRead, noticeCarryOver,
+        notifications, markNotificationsRead, noticeCarryOver, noticePayYearEnd, noticePayDue,
         sections, addSection, renameSection, removeSection, verify: () => verify(), migrationReport: () => migrationReport,
         log, persist: () => save(), recordExport, recordImport, setLastImport, lastImport: () => copy(u().lastImport || null), auditTrail, auditQuery, exportAll, inspectFull, importAll, previewRestore, testRestore: previewRestore, storageUsage, localBackups, removeLocalBackup,
         profile, updateProfile, settings, updateSettings, DEFAULT_SETTINGS, org, updateOrg, DEFAULT_ORG,
@@ -2564,7 +2704,7 @@ const Store = (() => {
         dayBlock, correctDay, requestCorrection, correctionRequests, closeCorrection,
         REQUEST_STATUSES, isOpenRequest, leadsOf, updateDraft, submitRequest, reviewRequest, cancelRequest,
         canDecideLeave, noticeOf, requestCancellation, decideCancellation, requestCarryOver, carryOver, leaveMovements, paidTotals, payments, addPayment, removePayment, correctPayment, hourlyRates, rateOn, setRates, setHourlyRate, documents, addDocument, documentData, removeDocument, DOC_MAX,
-        isAway, setAway, declareAway, clearAway, requestUnlock, checkUnlockOverdue, unlockOverdue, proposeHours, decideProposal, canDecideProposal, requestDeletion, askPasswordUnlock, clearPasswordUnlock, resetPassword, passwordResetters, requests, addRequest, addApprovedRequest, allRequests, decideRequest, deleteRequest, absencesOn,
+        isAway, setAway, declareAway, clearAway, uncoveredPeriod, staffAway, noOneInCharge, technicians, announceNoManager, relayCandidates, relaysFor, relaysBy, RELAY_RIGHTS, RELAY_DEFAULT, requestUnlock, checkUnlockOverdue, unlockOverdue, proposeHours, decideProposal, canDecideProposal, requestDeletion, askPasswordUnlock, clearPasswordUnlock, resetPassword, passwordResetters, requests, addRequest, addApprovedRequest, allRequests, decideRequest, deleteRequest, absencesOn,
         exportJson, importJson, lastPersonalRestore, REQUEST_TYPES, LEGACY_SETTINGS_KEYS,
         lastFullBackup
     };

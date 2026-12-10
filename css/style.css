@@ -329,6 +329,9 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height:
 input[type=search] { margin-bottom: .9rem; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 @media (max-width: 560px) { .grid-2 { grid-template-columns: 1fr; } }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 1rem; }
+@media (max-width: 900px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .grid-3 { grid-template-columns: 1fr; } }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; margin-bottom: .9rem; }
 .choices label { display: flex; gap: .4rem; align-items: center; color: var(--text); margin: 0; font-weight: 400; }
 .config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 1rem; }
@@ -1150,6 +1153,7 @@ dialog.editor, dialog.sheet { border-radius: 16px; }
 .st-columns { columns: 2 380px; column-gap: var(--gap); }
 .st-columns > .card { break-inside: avoid; display: block; width: 100%; margin: 0 0 var(--gap); }
 .st-columns > :not(.card) { column-span: all; }
+.st-columns > .card.pf-wide { column-span: all; }
 .st-zone > .card .info { margin: var(--s-2) 0 var(--s-3); }
 .st-zone > .card label { max-width: 100%; }
 .st-full > .card { margin-bottom: var(--gap); }
@@ -2164,4 +2168,75 @@ label.away-check small { display: block; color: var(--muted); }
     .st-access > .card:last-child { grid-column: 1 / -1; }
     .st-clients { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: var(--gap); align-items: start; }
     .st-clients > .card { margin: 0; }
+}
+
+/* 4.7.54: tools at the right of the sub-tabs row (rules: edit / validate) and the "i" bubble */
+.sub-tools { margin-left: auto; display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; justify-content: flex-end; }
+.sub-tools:empty { display: none; }
+.tip { position: relative; display: inline-flex; }
+.tip-i { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: italic 700 .85rem/1 serif; cursor: pointer; }
+.tip-i:hover, .tip-i[aria-expanded="true"] { color: var(--brand, #801f35); border-color: currentColor; }
+.tip-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: max-content; max-width: min(340px, 86vw); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: var(--s-3) var(--s-4); font-size: .85rem; line-height: 1.45; color: var(--text, inherit); }
+.tip-pop[hidden] { display: none; }
+
+/* ============ 4.7.54: ONE tab scale (levels 1 / 2 / 3) ============
+   level 1 = grey track (.segmented), level 2 = text with a coloured line (.segmented.sub and the markers of My account),
+   level 3 = compact track inside a card (.toggle). Heights follow the screen: computer 30, tablet 32, touch 34, phone 34 to 40 (width based). */
+:root { --tab-h: 30px; --tab-fs: 13px; --tab-gap: 8px; }
+@media (max-width: 1100px) { :root { --tab-h: 32px; } }
+@media (pointer: coarse) and (min-width: 641px) { :root { --tab-h: 34px; } }
+@media (max-width: 640px) { :root { --tab-h: clamp(34px, 9.3vw, 40px); } }
+.segmented, .toggle { padding: 2px; border-radius: 9px; margin-bottom: var(--tab-gap); }
+.segmented button { min-height: var(--tab-h); font-size: var(--tab-fs); padding: 0 var(--s-3); border-radius: 7px; }
+.toggle button { min-height: calc(var(--tab-h) - 4px); font-size: 12.5px; padding: 0 var(--s-3); border-radius: 6px; }
+#sheet .segmented button { min-height: var(--tab-h); font-size: var(--tab-fs); padding: 0 var(--s-4); }
+.segmented.sub { background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 0; gap: 0; }
+.segmented.sub button { border-radius: 0; padding: 0 var(--s-3); color: var(--muted); }
+.segmented.sub button:hover:not(.active) { color: var(--ink); }
+.segmented.sub button.active, .segmented.sub.ready button.active { background: transparent; box-shadow: none; color: var(--brand); }
+.segmented.sub:not(.ready) button.active { box-shadow: inset 0 -2px 0 var(--brand); }
+.segmented.sub .seg-indicator { top: auto; bottom: 0; height: 2px !important; border-radius: 2px 2px 0 0; background: var(--brand); box-shadow: none; }
+.ac-chips { position: static; gap: 0; padding: 0; margin: 0 0 var(--tab-gap); border-bottom: 1px solid var(--border); box-shadow: none; background: transparent; }
+.ac-chip { min-height: var(--tab-h); padding: 0 var(--s-3); border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: var(--tab-fs); font-weight: 600; box-shadow: none; }
+.ac-chip:hover:not(.on) { color: var(--ink); }
+.ac-chip.on { background: transparent; color: var(--brand); box-shadow: inset 0 -2px 0 var(--brand); }
+.st-head { align-items: flex-end; gap: var(--s-3); margin-bottom: 0; }
+.st-head > .segmented { margin-bottom: var(--tab-gap); }
+.st-head > #stSubs { flex: 1 1 580px; min-width: 0; }
+.st-head > #stSubs:empty { display: none; }
+.st-head > #stSubs > .tab-row { align-items: flex-end; }
+.st-head > #stSubs .segmented.sub, .st-head > #stSubs .ac-chips { margin-bottom: var(--tab-gap); }
+.st-head.st-acc { position: sticky; z-index: 10; top: 0; background: var(--bg, var(--surface-2)); padding-top: 4px; }
+.st-head.st-acc > #stSubs .ac-chips { border-bottom: 0; }
+.st-head.st-acc { box-shadow: 0 1px 0 var(--border); }
+.lv-row > .button.plus-only, .lv-row > .away-btn { height: var(--tab-h); min-height: var(--tab-h); margin-bottom: var(--tab-gap); }
+.lv-row > .button.plus-only { width: var(--tab-h); min-width: var(--tab-h); }
+.lv-row > .away-btn { padding: 0 var(--s-3); font-size: var(--tab-fs); }
+.segmented.sub.scrolls, .ac-chips.scrolls { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+@media (max-width: 640px) {
+    .segmented button { padding: 0 6px; font-size: var(--tab-fs); }
+    .segmented.sub { display: flex; width: 100%; }
+    .segmented.sub button { flex: 0 0 auto; padding: 0 var(--s-3); font-size: var(--tab-fs); }
+    #sheet .segmented button { padding: 0 6px; }
+    .tab-row.lv-row { flex-wrap: nowrap; gap: var(--s-2); }
+    .lv-row > .segmented { flex: 1 1 0; width: auto; min-width: 0; }
+    .lv-row > .button.plus-only, .lv-row > .away-btn { order: 0; flex: 0 0 auto; width: var(--tab-h); min-width: var(--tab-h); padding: 0; margin: 0 0 var(--tab-gap); justify-content: center; border-radius: 9px; gap: 0; }
+    .lv-row > .away-btn span, .lv-row > .button.plus-only .plus-label { display: none; }
+    .st-head, .st-head > #stSubs { display: contents; }
+    .st-head > .segmented { width: 100%; }
+    .ac-chips { position: sticky; z-index: 10; top: 0; background: var(--bg, var(--surface-2)); width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .st-head.st-acc { position: static; box-shadow: none; padding-top: 0; }
+}
+
+/* 4.7.54: tabs row with actions on the right (Team page): text buttons on computer and tablet, icons on a phone */
+.act-row { margin-bottom: var(--tab-gap); }
+.act-row > .segmented { margin: 0; }
+.act-tools { margin-left: auto; display: flex; align-items: center; gap: var(--s-2); }
+.act-btn { height: var(--tab-h); min-height: var(--tab-h); padding: 0 var(--s-3); font-size: var(--tab-fs); }
+@media (max-width: 640px) {
+    .tab-row.act-row { flex-wrap: nowrap; gap: var(--s-2); }
+    .act-row > .segmented { flex: 1 1 0; width: auto; min-width: 0; }
+    .act-tools { flex: 0 0 auto; gap: var(--s-2); }
+    .act-btn { width: var(--tab-h); min-width: var(--tab-h); padding: 0; justify-content: center; gap: 0; }
+    .act-btn .act-label { display: none; }
 }

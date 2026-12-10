@@ -303,6 +303,7 @@ const UI = (() => {
         /* 4.7.46: tabs that do not fit scroll sideways; the active one is centred (no page scroll) */
         if (seg.scrollWidth > seg.clientWidth + 1) seg.scrollLeft = active.offsetLeft - (seg.clientWidth - active.offsetWidth) / 2;
         seg.classList.add("ready");
+        seg.classList.toggle("scrolls", seg.scrollWidth > seg.clientWidth + 1 && seg.scrollLeft + seg.clientWidth < seg.scrollWidth - 2);
     }
 
     function select(seg, key) {

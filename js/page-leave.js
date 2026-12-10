@@ -33,6 +33,7 @@ const LeavePage = (() => {
     Store.REQUEST_STATUSES.forEach(k => { STATUS_KEYS[k] = "leave.status." + k; });
     const TYPES = Store.REQUEST_TYPES;
     let root = null;
+    let informItems = [];   /* 4.7.47: what each person is still owed, for "Inform the technicians" */
     const st = { tab: "", view: "week", year: 0, month: 0, weekStart: "", person: "", type: "", showRejected: false, status: "", msg: null, bal: "cp" };
 
     /* rights (permissions.js): final decision, team lead's opinion, team view.
@@ -386,8 +387,8 @@ const LeavePage = (() => {
 
     function openNewRequest() {
         const admin = isAdmin();
-        const persons = people().filter(x => x.accountStatus !== "disabled" && Permissions.has(x.id, "leave.self.request"))
-            .concat(Permissions.can("leave.self.declare") && !Permissions.can("leave.self.request") && Store.user(me()) ? [Store.user(me())] : []);   /* 4.7.29: a manager declares his own absence */
+        /* 4.7.51: the quality manager and the director do not request leave for themselves (they signal their absence with the away button) */
+        const persons = people().filter(x => x.accountStatus !== "disabled" && Permissions.has(x.id, "leave.self.request"));
         UI.openSheet("<h2>" + E(t("leave.newRequest")) + "</h2>" +
             (admin ? "<label>" + E(t("cal.employee")) + '<select id="nrWho">' + persons.map(x => '<option value="' + E(x.id) + '">' + E(x.name) + "</option>").join("") + "</select></label>" : "") +
             "<label>" + E(t("leave.col.type")) + '<select id="nrType">' + TYPES.map(k => '<option value="' + k + '">' + E(typeLabel(k)) + "</option>").join("") + "</select></label>" +
@@ -499,11 +500,12 @@ const LeavePage = (() => {
         const wk = weeks(), H = Utils.hours;
         const kinds = [["sunday", r.sundayPremium || 0], ["campaign", r.toPay || 0]];
         const rows = kinds.filter(k => k[1] > 0.004 || (r.paid && r.paid[k[0]] > 0)).map(([k, due]) => {
-            const paid = (r.paid && r.paid[k]) || 0, left = due - paid, pct = due > 0 ? Math.max(0, Math.min(100, paid / due * 100)) : 100, done = left <= 0.004;
+            const prev = Math.max(0, r.leftPrev[k]), paid = (r.paid && r.paid[k]) || 0, left = due - paid, pct = due > 0 ? Math.max(0, Math.min(100, paid / due * 100)) : 100, done = left <= 0.004;
             return '<div class="pay-row"><div class="pay-head"><strong>' + E(t("pay.kind." + k, wk)) + "</strong>" +
                 UI.badge(done ? t("pay.settled") : t("pay.left", { n: H(left) }), done ? "success" : "warning") + '</div><div class="pay-bar" role="img" aria-label="' + Math.round(pct) + ' %"><i class="' +
                 (done ? "done" : "left") + '" style="width:' + pct.toFixed(0) + '%"></i></div>' +
                 '<div class="pay-nums"><div><b>' + E(H(due)) + "</b>" + E(t("pay.due")) + "</div><div><b>" + E(H(paid)) + "</b>" + E(t("pay.paid")) + "</div><div><b>" + E(H(Math.max(0, left))) + "</b>" + E(t("pay.rest")) + "</div></div>" +
+                (prev > 0.004 ? '<p class="info">' + E(t("pay.prevLeft", { h: H(prev) })) + "</p>" : "") +
                 (manage ? '<button type="button" class="button mini primary" data-pay="' + E(uid + "|" + k) + '">' + E(t("pay.btn")) + "</button>" : "") + "</div>";
         }).join("");
         return rows ? '<div class="pay-block">' + rows + "</div>" : "";
@@ -515,14 +517,14 @@ const LeavePage = (() => {
         const seg = (parts, total) => '<div class="lb-bar" role="img">' + parts.map(x => x[0] > 0.004 && total > 0.004 ? '<i class="' + x[1] + '" style="width:' + Math.min(100, x[0] / total * 100).toFixed(1) + '%"></i>' : "").join("") + "</div>";
         const row = (dot, label, value, side, cls) => '<div class="lb-r ' + (cls || "") + '"><span class="lb-dot ' + dot + '"></span><span>' + label + '</span><strong>' + E(value) + '</strong><small>' + E(side || "") + "</small></div>";
         const pill = (text, kind) => ' <span class="lb-pill ' + kind + '">' + E(text) + "</span>";
-        const camp = Math.max(0, r.toPay), left = Math.max(0, camp - r.payPaid), avail = r.available;
-        const usedOut = Math.max(0, r.bank), sunDue = r.sundayPremium || 0, sunPaid = (r.paid && r.paid.sunday) || 0;
+        const Y = r.yr, camp = Math.max(0, Y.camp), left = Math.max(0, camp - Y.paid), avail = r.available;   /* 4.7.47: the year in progress; what earlier years still owe is its own line */
+        const usedOut = Math.max(0, r.bank), sunDue = Y.sunday, sunPaid = Y.sundayPaid, prevLeft = Math.max(0, r.leftPrev.campaign) + Math.max(0, r.leftPrev.sunday);
         const noLeave = !!(opts && opts.noLeave);
         const strip = '<div class="lb-strip' + (noLeave ? " three" : "") + '">' + (noLeave ? "" :
             '<div class="lb-k"><small>' + E(t("lb.k.leave")) + "</small><b>" + E(b ? Utils.days(b.available) : "—") + "</b><span>" + E(b ? t("lb.k.leaveSub", { taken: Utils.days(b.taken) }) + (b.pending ? " · " + t("lb.k.leavePending", { n: Utils.days(b.pending) }) : "") + (b.carried ? " · " + t("leave.carriedDays") + " " + Utils.days(b.carried) : "") : t("leave.needHireDate")) + "</span></div>") +
             '<div class="lb-k"><small>' + E(t("lb.k.recover")) + '</small><b class="' + (avail < 0 ? "negative" : "") + '">' + E(H(avail)) + "</b><span>" + UI.nw(E(t("lb.k.recoverSub", { taken: H(r.taken), days: Utils.days(r.taken / D) }))) + "</span></div>" +
             '<div class="lb-k pay"><small>' + E(t("lb.k.pay", wk)) + '</small><b class="' + (camp > 0.004 ? "" : "zero") + '">' + E(H(camp)) + "</b><span>" + UI.nw(E(t("lb.k.paySub", Object.assign({ left: H(left) }, wk)))) + "</span></div>" +
-            '<div class="lb-k"><small>' + E(t("lb.k.progress")) + "</small><b>" + E(H(r.payInProgress)) + "</b><span>" + E(t("lb.k.progressSub")) + "</span></div></div>";
+            '<div class="lb-k"><small>' + E(t("lb.k.progress")) + "</small><b>" + E(H(Y.inProgress)) + "</b><span>" + E(t("lb.k.progressSub")) + "</span></div></div>";
         if (opts && opts.stripOnly) return strip;
         const out = '<div class="lb-card"><h3>' + E(t("lb.out.title")) + "</h3><p>" + E(t("lb.out.sub", Object.assign({ day: H(D) }, wk))) + "</p>" +
             seg([[r.taken, "m"], [r.requested, "hatch"], [r.bankPending, "o"], [avail, "g"]], usedOut) +
@@ -532,18 +534,20 @@ const LeavePage = (() => {
             (r.bankPending > 0.004 ? row("o", E(t("lb.r.toValidateOut")) + pill(t("lb.pill.deducted"), "w"), "− " + H(r.bankPending), Utils.days(r.bankPending / D)) : "") +
             row("g", E(t("lb.r.available")), H(avail), Utils.days(avail / D), "total") + "</div>";
         const pay = '<div class="lb-card"><h3>' + E(t("lb.pay.title", wk)) + "</h3><p>" + E(t("lb.pay.sub")) + "</p>" +
-            seg([[r.payPaid, "g"], [r.payInProgress, "b"], [r.payPending, "o"]], camp) +
-            row("g", E(t("lb.r.paid")), H(r.payPaid), "") +
-            row("b", E(t("lb.r.inProgress")) + pill(t("lb.pill.validated"), "i"), H(r.payInProgress), "") +
-            row("o", E(t("lb.r.toValidate")) + pill(t("lb.pill.who"), "w"), H(r.payPending), "") +
+            seg([[Y.paid, "g"], [Y.inProgress, "b"], [Y.pending, "o"]], camp) +
+            row("g", E(t("lb.r.paid")), H(Y.paid), "") +
+            row("b", E(t("lb.r.inProgress")) + pill(t("lb.pill.validated"), "i"), H(Y.inProgress), "") +
+            row("o", E(t("lb.r.toValidate")) + pill(t("lb.pill.who"), "w"), H(Y.pending), "") +
             row("p", E(t("lb.r.totalCampaign")), H(camp), "", "total") +
+            (prevLeft > 0.004 ? row("o", E(t("lb.r.leftPrev")), H(prevLeft), "") : "") +
             (sunDue > 0.004 || sunPaid > 0 ? '<div class="lb-sun">' + row("p", E(t("lb.r.sunday")), t("pay.paidOf", { paid: H(sunPaid), due: H(sunDue) }), "") +
                 seg([[Math.min(sunPaid, sunDue), "g"]], sunDue) + UI.badge(sunDue - sunPaid <= 0.004 ? t("pay.settled") : t("pay.left", { n: H(sunDue - sunPaid) }), sunDue - sunPaid <= 0.004 ? "success" : "warning") + "</div>" : "") + "</div>";
         const detail = '<details class="lb-detail"><summary>' + E(t("lb.detail")) + "</summary><dl>" +
             "<dt>" + E(t("leave.l.ot25")) + "</dt><dd>" + E(Hours.otText(c.h25, c.v25)) + "</dd><dt>" + E(t("leave.l.ot50")) + "</dt><dd>" + E(Hours.otText(c.h50, c.v50)) + "</dd>" +
             (r.paidOvertime && c.h25 + c.h50 > 0.004 ? "<dt>" + E(t("leave.l.otPaid", wk)) + "</dt><dd>" + E(H(r.paidOvertime.h25 + r.paidOvertime.h50)) + "</dd><dt>" + E(t("leave.l.otRecover")) + "</dt><dd>" + E(H(c.h25 + c.h50 - r.paidOvertime.h25 - r.paidOvertime.h50)) + "</dd>" : "") +
             (r.current ? "<dt>" + E(t("leave.currentWeekTitle", { n: r.current.week })) + "</dt><dd>" + E(Countdown.parts(r.current.toRecover).value) + "</dd>" : "") + "</dl></details>";
-        return strip + '<div class="lb-two">' + out + pay + "</div>" + detail;
+        const ny = Hours.newYearNote();
+        return strip + (ny ? '<p class="info">' + E(t("lb.newYear", { year: ny.year, prev: ny.prev, week: ny.week, from: Utils.dateDmy(ny.from), to: Utils.dateDmy(ny.to), start: Utils.dateDmy(ny.start) })) + "</p>" : "") + '<div class="lb-two">' + out + pay + "</div>" + detail;
     }
 
     /* 4.9: balance year by year (option D): carried over to the next year, with a "remaining 20xx" counter per closed year */
@@ -668,14 +672,18 @@ const LeavePage = (() => {
         /* same figures as the cards below: what is left (due − paid) at the gross hourly rate in force today */
         const sum = manage ? rows.reduce((o, { x, rb }) => {
             const rate = Store.rateOn(x.id, today) || 0, paidT = Store.paidTotals(x.id);
-            [["sunday", rb.sundayPremium || 0], ["campaign", rb.toPay || 0]].forEach(([k, due]) => { const left = Math.max(0, due - ((rb.paid && rb.paid[k]) || 0)); o.hours += left; o.amount += left * rate; if (left > 0.004 && !rate) o.noRate = true; });
+            let mine = 0;
+            [["sunday", rb.sundayPremium || 0], ["campaign", rb.toPay || 0]].forEach(([k, due]) => { const left = Math.max(0, due - ((rb.paid && rb.paid[k]) || 0)); o.hours += left; mine += left; o.amount += left * rate; if (left > 0.004 && !rate) o.noRate = true; });
+            o.items.push({ userId: x.id, hours: mine });
             o.paidHours += paidT.sunday + paidT.campaign; o.paidAmount += paidT.amount || 0;
             return o;
-        }, { hours: 0, amount: 0, paidHours: 0, paidAmount: 0, noRate: false }) : null;
+        }, { hours: 0, amount: 0, paidHours: 0, paidAmount: 0, noRate: false, items: [] }) : null;
+        informItems = sum ? sum.items : [];
         const strip = sum ? '<div class="pay-sum"><div class="pay-k"><small>' + E(t("pay.sum.hours")) + "</small><b>" + E(Utils.hours(sum.hours)) + "</b></div>" +
             '<div class="pay-k"><small>' + E(t("pay.sum.amount")) + "</small><b>" + (sum.noRate && sum.amount <= 0 ? "—" : E(eur(sum.amount))) + "</b><span>" + E(t("pay.sum.amountSub")) + (sum.noRate ? " · " + E(t("pay.dlg.noRate")) : "") + "</span></div>" +
             '<div class="pay-k"><small>' + E(t("pay.sum.paid")) + "</small><b>" + E(Utils.hours(sum.paidHours)) + "</b><span>" + (sum.paidAmount > 0 ? E(eur(sum.paidAmount)) + " " + E(t("pay.dlg.gross").toLowerCase()) : "") + "</span></div></div>" : "";
-        return "<h3>" + E(t("pay.title")) + "</h3>" + strip + '<div class="pay-track">' + cards.map(c => '<div class="pay-card"><div class="pay-who">' + UI.avatar(c.x.name, "small") + "<span><strong>" + E(c.x.name) + "</strong><small>" + E(c.x.jobTitle || "") + "</small></span></div>" + c.html + "</div>").join("") + "</div>";
+        const inform = sum && sum.hours > 0.004 ? '<p class="actions"><button type="button" class="button" id="payInform">' + E(t("pay.inform.btn")) + '</button><span class="info">' + E(t("pay.inform.hint")) + '</span> <strong id="payInformMsg" role="status"></strong></p>' : "";
+        return "<h3>" + E(t("pay.title")) + "</h3>" + strip + inform + '<div class="pay-track">' + cards.map(c => '<div class="pay-card"><div class="pay-who">' + UI.avatar(c.x.name, "small") + "<span><strong>" + E(c.x.name) + "</strong><small>" + E(c.x.jobTitle || "") + "</small></span></div>" + c.html + "</div>").join("") + "</div>";
     }
 
     /* 4.7.26: the payment window (was a browser prompt): the field is pre-filled with what is left, "163h53", "163:53" and "163,88" mean the same, the result is shown before saving */
@@ -907,10 +915,41 @@ const LeavePage = (() => {
         return a ? '<div class="banner info away-bar">' + UI.icon("calendar") + "<span>" + E(t(a.replace ? "away.bar" : "away.barCal", { from: Utils.dateDmy(a.from), to: Utils.dateDmy(a.to) })) +
             '</span><span class="spacer"></span><button type="button" class="button" id="lvAwayEdit">' + E(t("away.edit")) + '</button><button type="button" class="button" id="lvAwayOff">' + E(t("away.cancel")) + "</button></div>" : "";
     }
+    /* 4.7.52: the temporary manager sees what he holds and until when */
+    function relayBarHtml() {
+        return Store.relaysFor(me()).map(r => '<div class="banner info relay-bar">' + UI.icon("shield") + "<span>" +
+            E(t("away.relay.banner", { from: Utils.dateDmy(r.from), to: Utils.dateDmy(r.to), by: r.by, rights: r.rights.map(x => t("perm." + x)).join(", ") })) + "</span></div>").join("");
+    }
+    /* 4.7.52: everybody sees who decides and is away, who holds the relay, and the days when nobody is in charge */
+    function staffBarHtml() {
+        const today = Utils.isoLocal(Date.now());
+        const rows = Store.staffAway().filter(x => x.id !== me()).map(x => '<div class="banner info staff-bar">' + UI.icon("calendar") + "<span>" +
+            E(t("staff.bar.away", { name: x.name, from: Utils.dateDmy(x.from), to: Utils.dateDmy(x.to) }) + (x.relayTo.length ? " " + t("staff.bar.relay", { who: x.relayTo.join(", ") }) : "")) + "</span></div>");
+        const gap = Store.noOneInCharge(today, Utils.addDays(today, 120));
+        if (gap) rows.push('<div class="banner warn staff-bar">' + UI.icon("calendar") + "<span>" + E(t("staff.bar.none", { from: Utils.dateDmy(gap.from), to: Utils.dateDmy(gap.to) })) + "</span></div>");
+        return rows.join("");
+    }
+    /* 4.7.52: after "I am leaving", when nobody is left in charge: warn the technicians (in-app now, e-mail and SMS with the platform) */
+    function openNoManager(gap) {
+        const par = { from: Utils.dateDmy(gap.from), to: Utils.dateDmy(gap.to) }, list = Store.technicians();
+        UI.openSheet("<h2>" + E(t("nm.title", par)) + '</h2><p class="info">' + E(t("nm.intro")) + "</p>" +
+            "<label>" + E(t("nm.contact")) + '<input id="nmContact" maxlength="160" placeholder="' + E(t("nm.contactPh")) + '"></label>' +
+            "<b>" + E(t("nm.recipients")) + " (" + list.length + ")</b><ul class=\"nm-list\">" +
+            list.map(x => "<li>" + E(x.name) + (x.email ? "" : ' <small class="error">' + E(t("nm.noMail")) + "</small>") + (x.phone ? "" : ' <small class="error">' + E(t("nm.noPhone")) + "</small>") + "</li>").join("") + "</ul>" +
+            '<p class="info">' + E(t("nm.note")) + "</p><p id=\"nmMsg\" class=\"info\"></p>" +
+            '<div class="actions"><button type="button" class="button primary" id="nmSend">' + UI.icon("check") + "<span>" + E(t("nm.send")) + "</span></button>" +
+            '<span class="spacer"></span><button type="button" class="button" data-close>' + E(t("nm.later")) + "</button></div>",
+        dlg => dlg.querySelector("#nmSend").addEventListener("click", () => {
+            const r = Store.announceNoManager({ from: gap.from, to: gap.to, contact: dlg.querySelector("#nmContact").value });
+            if (!Array.isArray(r)) { dlg.querySelector("#nmMsg").textContent = t("lv.err.forbidden"); return; }
+            UI.closeSheet();
+            UI.toast(E(t("nm.sent", { n: r.length })));
+        }));
+    }
     function paintAwayBar() {
         const z = root.querySelector("#lvAwayBar");
         if (!z) return;
-        z.innerHTML = awayBarHtml();
+        z.innerHTML = staffBarHtml() + relayBarHtml() + awayBarHtml();
         if (z.querySelector("#lvAwayEdit")) z.querySelector("#lvAwayEdit").addEventListener("click", openAway);
         if (z.querySelector("#lvAwayOff")) z.querySelector("#lvAwayOff").addEventListener("click", () => {
             if (!confirm(t("away.cancelConfirm"))) return;
@@ -924,24 +963,64 @@ const LeavePage = (() => {
             "<label>" + E(t("away.to")) + '<input type="date" id="awTo" value="' + E(cur ? cur.to : "") + '"></label></div>' +
             '<label class="away-check"><input type="checkbox" id="awCal" checked> <span>' + E(t("away.cal")) + "<small>" + E(t("away.calInfo")) + "</small></span></label>" +
             '<label class="away-check"><input type="checkbox" id="awRep" checked> <span>' + E(t("away.rep")) + "<small>" + E(t("away.repInfo")) + "</small></span></label>" +
+            '<div id="awRelay"></div>' +
             '<p class="banner warn">' + E(t("away.noHours")) + "</p>" +
             '<p id="awError" class="error"></p>' +
-            '<div class="actions"><button type="button" class="button primary" id="awSave">' + UI.icon("check") + E(t("common.save")) + "</button>" +
+            '<div class="actions"><button type="button" class="button primary" id="awSave">' + UI.icon("check") + '<span id="awSaveLbl">' + E(t("common.save")) + "</span></button>" +
+            '<button type="button" class="button" id="awSkip" hidden>' + E(t("away.relay.skip")) + "</button>" +
             '<span class="spacer"></span><button type="button" class="button" data-close>' + E(t("common.cancel")) + "</button></div>",
         dlg => {
             const q = x => dlg.querySelector(x);
-            q("#awSave").addEventListener("click", () => {
+            /* 4.7.52: when the dates leave no manager at all, a temporary manager is proposed (team lead, the freest first) with the actions handed over */
+            const canRelay = Permissions.can("permissions.manage") && Permissions.can("leave.global.approve");
+            const prev = Store.relaysBy(me());
+            const paintRelay = () => {
+                const z = q("#awRelay"), from = q("#awFrom").value, to = q("#awTo").value;
+                const gap = canRelay && q("#awRep").checked && from && to && to >= from ? Store.uncoveredPeriod(me(), from, to) : null;
+                const keep = q("#awWho") ? { who: q("#awWho").value, rights: [...dlg.querySelectorAll("[data-awr]")].filter(x => x.checked).map(x => x.dataset.awr) } : null;
+                if (!gap) { z.innerHTML = ""; syncButtons(); return; }
+                const cands = Store.relayCandidates(gap.from, gap.to), proposed = (cands.find(c => !c.busy) || {}).id || "";
+                const was = prev.length && prev[0].from === gap.from && prev[0].to === gap.to ? prev[0].userId : "";
+                const sel = keep ? keep.who : (was || proposed);
+                const rights = keep ? keep.rights : (prev.length && was ? prev.map(x => x.permission) : Store.RELAY_DEFAULT);
+                const par = { from: Utils.dateDmy(gap.from), to: Utils.dateDmy(gap.to), who: gap.away.join(", ") };
+                z.innerHTML = '<div class="away-relay"><p class="banner warn">' + E(t(gap.away.length ? "away.relay.gap" : "away.relay.gapNone", par)) + "</p>" +
+                    (cands.length ? "<b>" + E(t("away.relay.title")) + '</b><label>' + E(t("away.relay.who")) + '<select id="awWho"><option value="">—</option>' +
+                        cands.map(c => '<option value="' + E(c.id) + '"' + (c.id === sel ? " selected" : "") + ">" + E(c.name) + (c.busy ? " — " + E(t("away.relay.busy", { n: c.busy })) : "") +
+                            (c.id === proposed && !was ? " (" + E(t("away.relay.suggested")) + ")" : "") + "</option>").join("") + "</select></label>" +
+                        '<p class="info">' + E(t("away.relay.period")) + " : " + E(par.from) + " → " + E(par.to) + "</p><b>" + E(t("away.relay.rights")) + "</b>" +
+                        Store.RELAY_RIGHTS.filter(r => Permissions.can(r)).map(r => '<label class="away-check"><input type="checkbox" data-awr="' + r + '"' + (rights.indexOf(r) >= 0 ? " checked" : "") + "> <span>" + E(t("perm." + r)) + "</span></label>").join("") +
+                        '<p class="info">' + E(t("away.relay.note")) + "</p>"
+                        : '<p class="banner warn">' + E(t("away.relay.noOne", par)) + "</p>") + "</div>";
+                if (q("#awWho")) q("#awWho").addEventListener("change", syncButtons);
+                syncButtons();
+            };
+            const syncButtons = () => {
+                const on = !!(q("#awWho") && q("#awWho").value);
+                q("#awSaveLbl").textContent = t(on ? "away.relay.save" : "common.save");
+                q("#awSkip").hidden = !on;
+            };
+            ["#awFrom", "#awTo"].forEach(x => { q(x).addEventListener("change", paintRelay); q(x).addEventListener("input", paintRelay); });
+            q("#awRep").addEventListener("change", paintRelay);
+            paintRelay();
+            const save = withRelay => {
                 const from = q("#awFrom").value, to = q("#awTo").value, cal = q("#awCal").checked, rep = q("#awRep").checked;
                 if (!from || !to) { q("#awError").textContent = t("leave.errDates"); return; }
                 if (to < from) { q("#awError").textContent = t("leave.errOrder"); return; }
                 if (!cal && !rep) { q("#awError").textContent = t("away.errNone"); return; }
                 if (cal && overlaps(me(), from, to, Store.profile().awayRequestId)) { q("#awError").textContent = t("leave.errOverlap"); return; }
-                const r = Store.declareAway(from, to, { calendar: cal, replace: rep, comment: t("away.comment") });
+                const relay = withRelay && q("#awWho") && q("#awWho").value ? { userId: q("#awWho").value, rights: [...dlg.querySelectorAll("[data-awr]")].filter(x => x.checked).map(x => x.dataset.awr) } : null;
+                if (relay && !relay.rights.length) { q("#awError").textContent = t("away.relay.errRights"); return; }
+                const r = Store.declareAway(from, to, { calendar: cal, replace: rep, comment: t("away.comment"), relay });
                 if (r !== true) { q("#awError").textContent = t(r === "badDates" ? "pref.awayErr" : "lv.err.forbidden"); return; }
                 UI.closeSheet();
                 const d = Utils.localDate(from); st.year = d.getFullYear(); st.month = d.getMonth();
                 paintAwayBar(); render();
-            });
+                const gap = rep ? Store.noOneInCharge(from, to) : null;
+                if (gap) openNoManager(gap);
+            };
+            q("#awSave").addEventListener("click", () => save(true));
+            q("#awSkip").addEventListener("click", () => save(false));
         });
     }
 
@@ -953,8 +1032,9 @@ const LeavePage = (() => {
         const declareOnly = !Permissions.can("leave.self.request") && Permissions.can("leave.self.declare");   /* 4.7.29: a manager declares his own absences, the calendar stays first */
         return (Permissions.can("leave.self.request") ? [["mine", t("cal.myTab")]] : [])
             .concat([["calendar", t("cal.title")]])
-            /* 4.7.42: a team lead sees "My requests and balances" only when a manager grants "leave.self.view"; the managers keep it */
-            .concat(declareOnly && Permissions.canAny(["leave.self.view", "leave.global.approve"]) ? [["mine", t("cal.myTab")]] : [])
+            /* 4.7.42: a team lead sees "My requests and balances" only when a manager grants "leave.self.view".
+               4.7.51: the quality manager and the director no longer get it by default (they declare their absences, they do not clock hours); the same grant brings it back */
+            .concat(declareOnly && Permissions.can("leave.self.view") ? [["mine", t("cal.myTab")]] : [])
             .concat(Permissions.canAny(["leave.global.view", "leave.team.view"]) ? [["balances", t("cal.balancesTab")]] : []);
     }
 
@@ -977,11 +1057,11 @@ const LeavePage = (() => {
     function layout() {
         if (!tabsOf().some(x => x[0] === st.tab)) st.tab = tabsOf()[0][0];
         /* 3.0: "New request" for people who request leave, and for the managers (on behalf) */
-        const canNew = Permissions.canAny(["leave.self.request", "leave.self.declare"]) || isAdmin();
+        const canNew = Permissions.can("leave.self.request") || isAdmin();   /* 4.7.51: a team lead no longer gets a "+" (he signals his absence with the away button) */
         /* 4.1.4: the "+" sits at the end of the tab line (no line of its own) */
         root.innerHTML = UI.pageHeader(t("nav.leave"), t(seesTeam() ? "cal.subtitleAdmin" : "cal.subtitle")) +
-            '<div class="tab-row">' + UI.tabs(tabsOf(), st.tab, "leave") +
-            (awayOffer() ? '<button type="button" class="button away-btn" id="lvAway">' + UI.icon("calendar") + "<span>" + E(t("away.button")) + "</span></button>" : "") +
+            '<div class="tab-row lv-row">' + UI.tabs(tabsOf(), st.tab, "leave") +
+            (awayOffer() ? '<button type="button" class="button away-btn" id="lvAway" title="' + E(t("away.button")) + '" aria-label="' + E(t("away.button")) + '">' + UI.icon("calendar") + "<span>" + E(t("away.button")) + "</span></button>" : "") +
             (canNew ? '<button type="button" class="button primary plus-only" id="lvNew" aria-label="' + E(t("leave.newRequest")) + '" title="' + E(t("leave.newRequest")) + '">' + UI.icon("plus") + '<span class="plus-label">' + E(t("leave.newRequest")) + "</span></button>" : "") +
             '</div><div id="lvAwayBar"></div><div id="lvBody"></div>';
         if (canNew) root.querySelector("#lvNew").addEventListener("click", openNewRequest);
@@ -1039,6 +1119,11 @@ const LeavePage = (() => {
             const [uid, kind] = b.dataset.pay.split("|");
             openPayDialog(uid, kind, render);
         }));
+        if (q("#payInform")) q("#payInform").addEventListener("click", () => {
+            if (!confirm(t("pay.inform.confirm", { n: informItems.filter(x => x.hours > 1 / 120).length }))) return;
+            const n = Store.noticePayDue(informItems);
+            q("#payInformMsg").textContent = t("pay.inform.done", { n });
+        });
         root.querySelectorAll("[data-unpay]").forEach(b => b.addEventListener("click", () => { if (confirm(t("pay.confirmRemove"))) { Store.removePayment(b.dataset.unpay); render(); } }));
         if (q("#lvExport")) q("#lvExport").addEventListener("click", () => UI.askFormat(["pdf", "xlsx"], f => {
             const n = exportList(false, f);

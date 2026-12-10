@@ -65,11 +65,11 @@ const Explanations = (() => {
     /* Standalone reference document (Documents library): show, download or print */
     function documentHtml() {
         const E = Utils.escape;
-        const css = "body{font:13px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#111;margin:24px;max-width:1000px}" +
+        const css = "body{font:clamp(13px,.45vw + 9px,17px)/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#111;margin:0;padding:24px clamp(14px,3vw,56px)}" +
             "h1{font-size:20px;margin:0 0 4px}h3{font-size:14px;margin:16px 0 6px}table{width:100%;border-collapse:collapse;margin:6px 0 12px}" +
             "th,td{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f2f2f2}.num{text-align:right}" +
             ".info{color:#555}.example{border-left:4px solid #C8102E;padding:4px 10px;margin:8px 0;break-inside:avoid}.example p{margin:2px 0}" +
-            ".example-result{font-weight:700}@page{margin:14mm}@media print{body{margin:0}}";
+            ".example-result{font-weight:700}@page{margin:14mm}@media print{body{padding:0}}";
         return '<!DOCTYPE html><html lang="' + I18n.language() + '"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
             "<title>" + E(t("ref.title")) + "</title><style>" + css + Brand.CSS + "</style></head><body>" + Brand.headerHtml() +
             "<h1>" + E(t("ref.title")) + "</h1>" +

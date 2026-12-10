@@ -349,6 +349,7 @@ const App = (() => {
         startTimers();
         Store.checkUnlockOverdue();   /* 4.9.1: unlock request unanswered for 5 days → the team lead is told */
         Hours.notifyCarryOver();   /* 4.9: "remaining 20xx" counters, told once per amount */
+        Hours.notifyPayYearEnd();   /* 4.7.47: from 1 December, the payment managers are told what is left to pay */
         Welcome.maybeOpen();   /* 3.3: presentation at the first sign-in of the account */
     }
 
@@ -559,7 +560,8 @@ const App = (() => {
         if (later && !reminder && !force) return;
         updOffer(latest, reminder);
     }
-    /* The new worker downloads every file (progress messages), then takes over; the page reloads on the new version. */
+    /* 4.7.51: the page keeps the version it runs until now. The worker already in control receives "mtk-apply", downloads every file
+       (progress messages), moves its pointer, answers "mtk-ready"; the page then reloads on the new version. */
     async function applyUpdate(latest) {
         updPillOff();
         updBusy();
@@ -574,6 +576,7 @@ const App = (() => {
         };
         if (!sw) { finish(); return; }
         sw.addEventListener("message", onMsg);
+        const limit = (ms, why) => new Promise((ok, ko) => setTimeout(() => ko(new Error(why)), ms));
         try {
             const reg = await sw.getRegistration();
             if (!reg) { finish(); return; }
@@ -581,7 +584,12 @@ const App = (() => {
             const w = reg.installing || reg.waiting;
             if (w) await Promise.race([
                 new Promise((ok, ko) => { const st = () => { if (w.state === "activated") ok(); else if (w.state === "redundant") ko(new Error("redundant")); }; w.addEventListener("statechange", st); st(); }),
-                new Promise((ok, ko) => setTimeout(() => ko(new Error("timeout")), 30000))]);
+                limit(30000, "timeout")]);
+            const active = reg.active;
+            if (!active) throw new Error("timeout");
+            const ready = new Promise((ok, ko) => sw.addEventListener("message", e => { const d = e.data || {}; if (d.type === "mtk-ready") ok(); else if (d.type === "mtk-fail") ko(new Error("fail")); }));
+            active.postMessage({ type: "mtk-apply" });
+            await Promise.race([ready, limit(180000, "timeout")]);
             finish();
         } catch (e) {
             /* silent worker (seen on some phones): last resort = clear the offline copy and reload, only when online */

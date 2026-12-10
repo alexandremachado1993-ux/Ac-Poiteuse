@@ -16,7 +16,7 @@ const SettingsPage = (() => {
 
     const E = Utils.escape;
     const t = I18n.t;
-    const APP_VERSION = "4.7.46";
+    const APP_VERSION = "4.7.54";
     let root = null;
     let tab = "profile";
 
@@ -201,6 +201,7 @@ const SettingsPage = (() => {
         const z = root.querySelector("#stZone");
         /* 4.1.2: short forms on two columns (computer), wide tables and rule grids on the full width */
         stopSpy();
+        const tl = root.querySelector("#stSubTools"); if (tl) tl.innerHTML = "";
         z.className = "st-zone " + (tab === "backup" ? "st-columns" : tab === "profile" ? "st-account" : "st-full");
         if (tab === "profile") accountPage(z);
         else if (tab === "backup") AdminPanels.BackupPanel.init(z);
@@ -230,28 +231,34 @@ const SettingsPage = (() => {
     let target = "";
     let spyOff = null;
     function stopSpy() { if (spyOff) { spyOff(); spyOff = null; } }
+    const chipsInner = () => MARKERS.map(([k, l]) => '<button type="button" class="ac-chip" data-go="' + k + '">' + E(t(l)) + "</button>").join("");
     function accountPage(z) {
-        z.innerHTML = '<div class="ac-page"><nav class="ac-chips" aria-label="' + E(t("set.g.account")) + '">' +
-            MARKERS.map(([k, l]) => '<button type="button" class="ac-chip" data-go="' + k + '">' + E(t(l)) + "</button>").join("") + "</nav>" +
+        const navEl = root.querySelector(".ac-chips");
+        if (navEl) navEl.innerHTML = chipsInner();
+        z.innerHTML = '<div class="ac-page">' +
             MARKERS.map(([k, l]) => '<section class="ac-sec" id="ac-' + k + '" data-sec="' + k + '"><h2 class="ac-title">' + E(t(l)) + '</h2><div class="st-zone ' + (k === "security" || k === "workspace" ? "st-pair" : "st-columns") + '" data-body></div></section>').join("") + "</div>";
         const body = k => z.querySelector("#ac-" + k + " [data-body]");
         ProfilePage.init(body("profile"), body("security"));
         workspace(body("workspace"));
         preferences(body("preferences"));
         mountUpdate(body("preferences"));
-        const chips = [].slice.call(z.querySelectorAll(".ac-chip"));
+        const nav = root.querySelector(".ac-chips");
+        const head = root.querySelector("#stHead");
+        const chips = [].slice.call(nav.querySelectorAll(".ac-chip"));
         const secs = MARKERS.map(m => z.querySelector("#ac-" + m[0]));
-        const nav = z.querySelector(".ac-chips");
+        /* 4.7.54: computer and tablet: the whole header row sticks; phone: only the markers (the header row is "display: contents") */
+        const stick = () => (getComputedStyle(head).position === "sticky" ? head : nav);
         /* the phone has a sticky top bar: the markers sit under it, and a jump leaves the title visible */
         const place = () => {
             const tb = document.querySelector(".topbar");
             const h = tb && tb.offsetParent !== null ? tb.offsetHeight : 0;
-            nav.style.top = h + "px";
-            z.querySelector(".ac-page").style.setProperty("--ac-top", (h + nav.offsetHeight + 8) + "px");
+            const sb = stick(); head.style.top = ""; nav.style.top = ""; sb.style.top = h + "px";
+            z.querySelector(".ac-page").style.setProperty("--ac-top", (h + sb.offsetHeight + 8) + "px");
+            nav.classList.toggle("scrolls", nav.scrollWidth > nav.clientWidth + 1);
         };
         const light = () => {
             if (!nav.offsetParent) return;
-            const line = nav.getBoundingClientRect().bottom + 24;
+            const line = stick().getBoundingClientRect().bottom + 24;
             let on = 0;
             secs.forEach((el, i) => { if (el.getBoundingClientRect().top <= line) on = i; });
             if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) on = secs.length - 1;   /* end of page: the last marker */
@@ -278,14 +285,17 @@ const SettingsPage = (() => {
     function subTabs() {
         const subs = subsOf(groupOf(tab));
         const z = root.querySelector("#stSubs");
-        z.innerHTML = subs.length > 1 && groupOf(tab)[0] !== "account" ? UI.tabs(subs, tab, "settingsSub", "sub") : "";
+        const acc = groupOf(tab)[0] === "account";
+        root.querySelector("#stHead").classList.toggle("st-acc", acc);
+        if (acc) { z.innerHTML = '<nav class="ac-chips" aria-label="' + E(t("set.g.account")) + '">' + chipsInner() + "</nav>"; return; }
+        z.innerHTML = subs.length > 1 ? '<div class="tab-row">' + UI.tabs(subs, tab, "settingsSub", "sub") + '<div id="stSubTools" class="sub-tools"></div></div>' : "";
         UI.onTabs(z, "settingsSub", k => { tab = k; App.setSub("settings", k); zone(); UI.fadeIn(root.querySelector("#stZone")); });
     }
     function layout() {
         const tabs = tabsOf();
         if (!tabs.some(x => x[0] === tab)) tab = "profile";
         root.innerHTML = UI.pageHeader(t("nav.settings"), t("set.subtitle")) +
-            UI.tabs(groupsOf().map(g => [g[0], t(g[1])]), groupOf(tab)[0], "settings") + '<div id="stSubs"></div><div id="stZone"></div>' +
+            '<div class="tab-row st-head" id="stHead">' + UI.tabs(groupsOf().map(g => [g[0], t(g[1])]), groupOf(tab)[0], "settings") + '<div id="stSubs"></div></div><div id="stZone"></div>' +
             '<p class="info center">' + E(t("app.title")) + " — " + E(t("settings.version", { v: APP_VERSION })) + "</p>" +
             "";
         UI.onTabs(root, "settings", g => {
@@ -434,17 +444,25 @@ const RulesPanel = (() => {
         root = container;
         const o = Store.org();
         const canEdit = Permissions.can("settings.manage");
-        const bar = '<div class="card rules-bar"><div class="title-row"><p id="cfMessage" class="info">' + E(t(editing ? "config.editing" : canEdit ? "config.locked" : "config.readOnlyInfo")) + "</p>" +
-            (canEdit ? '<div class="actions">' + (editing
-                ? '<button type="button" class="button" id="cfDefaults">' + E(t("config.defaults")) + "</button>" +
-                  '<button type="button" class="button" id="cfCancel">' + E(t("common.cancel")) + "</button>" +
-                  '<button type="button" class="button primary" id="cfSave">' + UI.icon("check") + E(t("config.validate")) + "</button>"
-                : '<button type="button" class="button primary" id="cfEdit">' + UI.icon("wrench") + E(t("config.edit")) + "</button>") + "</div>" : "") + "</div></div>";
+        /* 4.7.54: the buttons sit at the right of the sub-tabs row, the explanation hides behind an "i" (the long message stays visible only while editing) */
+        const slot = document.getElementById("stSubTools");
+        const msgKey = editing ? "config.editing" : canEdit ? "config.locked" : "config.readOnlyInfo";
+        const btns = canEdit ? (editing
+            ? '<button type="button" class="button" id="cfDefaults">' + E(t("config.defaults")) + "</button>" +
+              '<button type="button" class="button" id="cfCancel">' + E(t("common.cancel")) + "</button>" +
+              '<button type="button" class="button primary" id="cfSave">' + UI.icon("check") + E(t("config.validate")) + "</button>"
+            : '<button type="button" class="button primary" id="cfEdit">' + UI.icon("wrench") + E(t("config.edit")) + "</button>") : "";
+        const tip = '<span class="tip"><button type="button" class="tip-i" aria-expanded="false" aria-label="' + E(t(msgKey)) + '">i</button><span class="tip-pop" role="tooltip" hidden>' + E(t(msgKey)) + "</span></span>";
+        const msg = '<p id="cfMessage" class="info"' + (editing ? "" : " hidden") + ">" + E(t(msgKey)) + "</p>";
+        const bar = slot ? msg : '<div class="card rules-bar"><div class="title-row">' + msg.replace(" hidden", "") + (btns ? '<div class="actions">' + btns + "</div>" : "") + "</div></div>";
+        if (slot) slot.innerHTML = (editing ? "" : tip) + btns;
         root.innerHTML = '<p class="banner warn">' + E(t("admin.demoWarning")) + "</p>" + bar +
             SECTIONS.map(([title, fields]) => '<div class="card"><h2>' + E(t(title)) + '</h2><div class="config-grid">' +
                 fields.map(f => fieldHtml(o, f)).join("") + "</div></div>").join("");
         root.querySelectorAll("[data-key]").forEach(f => { f.disabled = !editing; });
-        const q = x => root.querySelector(x);
+        const q = x => root.querySelector(x) || (slot && slot.querySelector(x));
+        const tipBtn = slot && slot.querySelector(".tip-i");
+        if (tipBtn) tipBtn.addEventListener("click", e => { e.stopPropagation(); const pop = slot.querySelector(".tip-pop"); pop.hidden = !pop.hidden; tipBtn.setAttribute("aria-expanded", String(!pop.hidden)); const close = () => { pop.hidden = true; tipBtn.setAttribute("aria-expanded", "false"); document.removeEventListener("click", close); }; if (!pop.hidden) document.addEventListener("click", close); });
         if (q("#cfEdit")) q("#cfEdit").addEventListener("click", () => init(root, true));
         if (q("#cfCancel")) q("#cfCancel").addEventListener("click", () => init(root, false));
         if (q("#cfSave")) q("#cfSave").addEventListener("click", () => {
@@ -456,8 +474,9 @@ const RulesPanel = (() => {
             });
             const n = Object.keys(changes).length;
             if (!n) { init(root, false); UI.toast(E(t("config.noChange")), null, 4); return; }
-            if (!Store.updateOrg(changes)) { q("#cfMessage").className = "error"; q("#cfMessage").textContent = t("config.refused"); return; }
+            if (!Store.updateOrg(changes)) { q("#cfMessage").hidden = false; q("#cfMessage").className = "error"; q("#cfMessage").textContent = t("config.refused"); return; }
             init(root, false);
+            q("#cfMessage").hidden = false;
             q("#cfMessage").className = "success";
             q("#cfMessage").textContent = t("config.savedN", { n });
             UI.toast("<strong>" + E(t("config.savedN", { n })) + "</strong><br><small>" + E(t("config.savedWhere")) + "</small>", null, 6);

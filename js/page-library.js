@@ -25,6 +25,7 @@ const LibraryPage = (() => {
         const R = [
             { key: "rules", fam: "ref", type: "html", kind: "doc", body: () => Explanations.bodyHtml(), download: () => Explanations.download(), print: () => Explanations.print() },
             { key: "family", fam: "ref", type: "html", kind: "doc", landscape: true, body: () => FamilyEvents.bodyHtml(), download: l => FamilyEvents.download(l), print: l => FamilyEvents.print(l) },
+            { key: "profiles", fam: "ref", type: "html", kind: "doc", body: () => ProfileDoc.bodyHtml(), download: () => ProfileDoc.download(), print: () => ProfileDoc.print() },
             { key: "guide", fam: "ref", type: "html", kind: "doc", body: () => Explanations.guideHtml() }
         ];
         if (page("clock")) R.push({ key: "timesheet", fam: "reports", type: "xls", kind: "go", hash: "#clock/sheet" });
@@ -38,7 +39,7 @@ const LibraryPage = (() => {
 
     /* explicit keys (checked by the translation test) */
     const TEXT = {
-        rules: ["lib.d.rules.t", "lib.d.rules.d"], family: ["lib.d.family.t", "lib.d.family.d"], guide: ["lib.d.guide.t", "lib.d.guide.d"],
+        rules: ["lib.d.rules.t", "lib.d.rules.d"], family: ["lib.d.family.t", "lib.d.family.d"], guide: ["lib.d.guide.t", "lib.d.guide.d"], profiles: ["lib.d.profiles.t", "lib.d.profiles.d"],
         timesheet: ["lib.d.timesheet.t", "lib.d.timesheet.d"], report: ["lib.d.report.t", "lib.d.report.d"], leave: ["lib.d.leave.t", "lib.d.leave.d"],
         pay: ["lib.d.pay.t", "lib.d.pay.d"], audit: ["lib.d.audit.t", "lib.d.audit.d"], backup: ["lib.d.backup.t", "lib.d.backup.d"]
     };

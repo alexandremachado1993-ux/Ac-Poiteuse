@@ -3,6 +3,63 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.54 - One tab scale, profile in one card, rules buttons in the sub-tabs row
+
+- One tab scale for the whole app: level 1 = grey track, level 2 = text with a coloured line (sub-tabs and the markers of My account), level 3 = compact track (Week/Month/Year). Same 13 px text and the same 8 px gap under every row. Height: 30 px computer, 32 px tablet, 34 px touch tablet, phone 34 to 40 px following the screen width (so it follows the phone model). Dialog selectors (password / PIN / fingerprint, theme, menu side) use the same scale.
+- Team: "Import the Excel register" and "New employee" moved from their own row to the right end of the tabs row (icons only on a phone, with the name as tooltip and accessible label). Same rights, same dialogs.
+- "I'm leaving" without a relay while nobody else is present: the other managers are told (notification "relay.none", read on return).
+- Visit text of the "..." button now lists "your workspace display" (4 languages).
+- To confirm with the managers (no code change): the setting "Work after midnight" stays on "start day" (as the register); "cut at midnight" remains an option.
+- Settings: level 1 and level 2 (or the My account markers) share one row on computer and tablet when they fit, otherwise two tight rows; on phone the markers stay sticky under the top bar. Leave: on phone the calendar and + buttons are icons on the same row as the tabs. Sub-tabs that overflow on phone fade out on the right.
+- Settings > Company > Time rules: "Edit the rules" (and Restore defaults / Cancel / Validate while editing) moved to the right end of the sub-tabs row; the explanation is behind an "i" bubble (tap to open, tap elsewhere to close). The long message stays visible only while editing.
+- Settings > My account > Profile: "My profile" and "Contact - forgotten password" are one full-width card (name, hire date, language / e-mail, mobile phone) with a single short note. Same fields, same saving rules. Three columns on a wide screen, two then one on smaller ones.
+
+## 4.7.53 - Library document updated for the relay and the "nobody in charge" case
+
+- "How the application works, by profile": new section "When the managers are away" in 4 languages, filtered by profile (technician: notification; team lead: relay received; quality/director: relay, window to warn technicians, current e-mail/SMS limit). Rule kept from now on: a change of behaviour updates the library documents in the same version.
+
+## 4.7.52 - Temporary manager ("relay") when the managers' absences cross
+
+- "I'm leaving" detects the days when no manager is present (every other manager away). It proposes a team lead (fewest days away first) and the actions handed over: payment, time corrections, week locking (leave overview optional). The right to manage rights, accounts, settings and backups is never handed over.
+- The handover is a set of temporary grants limited to the crossing days; they end by themselves and are recalculated when either leave is changed or cancelled. The replacement and the other manager are notified, the replacement sees a banner.
+- Everybody sees in Leave a banner per absent manager or team lead (with the relay holder) and a warning for the days when nobody is in charge. When the person who leaves is the last one present, a window lets him warn the technicians (optional contact to call); they get an in-app notification. Real e-mail and SMS wait for the online platform.
+- "Save without relay" keeps the old behaviour. Not done yet: a reminder on the other manager's page when a crossing is left uncovered.
+
+## 4.7.51 — Update only after "Install"; no own-requests tab for the managers (11/12/2026)
+- Cause of the phone behaviour (installed Android app): the service worker downloaded every file and took control by itself as soon as the browser found a new `sw.js` (`skipWaiting` at the end of `install`). On a phone that happens in the background or at launch, so the app was already on the new version when the person opened it: no message, no download bar.
+- `sw.js`: the cache the app is served from is named by a pointer (`mtk-meta` / `serving`). A first install, or a device whose worker is older (no valid pointer), downloads everything at once (as before). Otherwise the new worker takes control but downloads nothing and keeps serving the old cache; the page's "Install" sends `mtk-apply`, the worker downloads every file (progress messages), moves the pointer, drops the old caches and answers `mtk-ready`. The background refresh of the cache was removed (it would have mixed two versions).
+- `app.js` `applyUpdate`: sends `mtk-apply` to the worker in control and waits for `mtk-ready` (3 min limit, then the existing fallback: clear the offline copy and reload when online).
+- Leave page: the quality manager and the director no longer get the tab "Mes demandes et soldes" (they declare their absences with "Je pars en congé" and do not clock hours). The calendar and the team balances stay. A manager can still grant `leave.self.view` to bring the tab back. Test: leave-tabs-4-7-51.js.
+- Leave page: the quality manager and the director no longer list themselves in the "+" (new request); the team lead has no "+" any more. They all signal their absence with the away button ("Je pars en congé"). The managers keep the "+" to request on behalf of a technician. Tests: leave-tabs-4-7-51.js, ui.js (old "+ to declare his own absence" check replaced).
+- Checked in Chromium with a real service worker: old worker -> new (message, install, pointer moved), new -> new (nothing downloaded before the click, reopening the app keeps the old version, progress 16 % -> 100 %, old cache dropped, offline reload works). Not checked on a real Android.
+
+## 4.7.50 — Library documents adapt to the screen; profile document wording (10/12/2026)
+- Downloaded / printed library documents (profile document, calculation rules, guide, reports) no longer stop at a fixed 1000 px: the page fills the screen, the font and margins scale (`clamp`), and the profile document flows into 2 or 3 columns on a wide screen (1 column on a phone). Print keeps its own margins.
+- Profile document: the profile card no longer lists the reader's own profile among "the other profiles"; the clocking line uses the real menu names ("Accueil" / "Pointer"); the leave notice sentence is rewritten and reads "jour(s)" (no more "1 jours"). 4 languages.
+- Test: profile-doc-4-7-48.js (no fixed width, columns, menu name, other profiles).
+
+## 4.7.49 — "First sign-in" tag on every account without a password (10/12/2026)
+- Sign-in list: the "première connexion" tag was shown for technicians only; the team lead, the quality manager and the director (who also have to choose a password) had none. It is now shown for every account that has no password yet. Includes 4.7.48 (library document by profile).
+- Test: ui.js (5 accounts, 5 tags before any password is set).
+
+## 4.7.48 — Library document "How the application works, by profile" (10/12/2026)
+- New document in the Library (family "Reference", show / download / print, 4 languages): `js/profile-doc.js` (`ProfileDoc`). One body filtered by the reader's profile (technician, team lead, quality manager / director, IT administrator): profiles and rights, first sign-in and security, clocking, weeks and validation, hours, leave, "I'm going on leave" (team lead, quality manager, director: what it is, what it is for, replacement of the validation), payment of hours, new year, notifications, team / reports / data, a typical week, 7 frequent questions.
+- Figures are read from the time rules (`Store.org()`: leave notice, reminders, campaign weeks, idle sign-out, undo, rest alerts, overtime thresholds, night period, unlock escalation): the document follows the configuration.
+- Synchronisation is mentioned where it matters (intro, sign-in, validation, leave, payment, notifications, data, FAQ): for now data stays on the device; synchronisation comes once the hosting platform is chosen.
+- Guide "Reading the time report": kept (it explains each figure of the exported report, which the new document does not); the sentence about hourly rates now says "quality manager and director" (was "management only"; both record payments since 4.7.26).
+- Texts: `pd.*` (105 keys), `lib.d.profiles.*`, `guide.rates.d`. Tests: profile-doc-4-7-48.js (new), ui.js (library lists the new document), i18n-check (dynamic keys).
+
+## 4.7.47 — New year: counters restart, unpaid hours stay due, payment managers told (10/12/2026)
+- The year is the ISO year: S1 = first week of the year, so S53 of 2026 (28/12 → 03/01) stays in 2026 and the 2027 counters start with S1 (04/01/2027). A note on the Leave board explains it from 28/12 ("On 1 January 2027 a new year begins…").
+- `Hours.recoveryBalance()`: the yearly counters (Sundays, holidays, leave worked, night, overtime 25 / 50 %, overtime paid) count the current year only. New fields `year`, `yr` (campaign due / paid / in progress / to validate, Sundays due / paid, current year) and `leftPrev` (campaign and Sunday hours still unpaid from earlier years; payments cover the oldest year first). Nothing is erased: past years stay in "Balance year by year".
+- Kept as they were: hours to recover (carried over year after year), paid leave (May → May), the cumulative "due / paid / left" of the Payment tab (so managers pay everything owed).
+- Leave board and employee file: figures of the year in progress + a line "Still owed from earlier years"; payment cards show "Of which … owed for earlier years".
+- From 1 December (and while an earlier year is unpaid), `Hours.notifyPayYearEnd()` (at sign-in of a payment manager: quality manager, director) tells them once per amount what each technician still has to be paid (`notif.pay.yearEnd`, link to his file → Payment tab: correct a payment already made, or pay; the technician is told at each payment, as before).
+- New button "Inform the technicians" (Leave > payment tracking, payment managers): each technician receives what is still due to him (`Store.noticePayDue`, `notif.pay.due`).
+- CORRECTION (4.7.48): an entry crossing midnight is NOT cut by default. The setting "Work after midnight" (`dayAttribution`) is "start" (the whole entry stays on its start day, like the managers' register); "split" cuts at midnight. For 31/12 → 01/01 2027 both days are in S53 of 2026, so no counter is affected.
+- Texts (4 languages): lb.newYear, lb.r.leftPrev, pay.prevLeft, pay.inform.*, notif.pay.yearEnd, notif.pay.due.
+- Tests: year-end-4-7-47.js (new); i18n-check lists the two notification types.
+
 ## 4.7.46 — Security in one card, "My workspace" simplified, tabs on one line (09/12/2026)
 - Tabs (every `.segmented`: Settings, Validation, Leave, status and balance filters, report format): on a phone they used to wrap onto two rows. Now ONE line, same height, width shared between the tabs, sideways scrolling as a last resort. Measured on the 5 accounts: 21 cases at 360 px before, none after; computer unchanged (none).
 - Settings > My account > Security: ONE card "Sign-in and access" with ONE current-password field and a selector [Password | PIN | Fingerprint / face] (iPhone / iPad: "Face ID / Touch ID") showing one form at a time; a green dot marks a method already on. "My data" stays below. The "Sign out" button is removed (it is in the profile menu). The first sign-in journey keeps its own quick sign-in card (shared forms: `quickForms`, `wireQuick`).

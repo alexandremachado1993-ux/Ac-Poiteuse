@@ -119,7 +119,7 @@ const TeamPage = (() => {
                 (fileTab === "summary" ? '<div class="grid cols-3">' +
                     UI.kpi(t("leave.available"), f.lb ? Utils.days(f.lb.available) : "—", "sun", "", f.lb ? t("dash.leaveSub", { pending: Utils.days(f.lb.pending) }) : t("leave.needHireDate")) +
                     UI.kpi(t("lb.k.recover"), Utils.hours(f.rb.available), "briefcase", f.rb.available < 0 ? "danger" : "", t("lb.k.recoverSub", { taken: Utils.hours(f.rb.taken), days: Utils.days(f.rb.taken / (Store.org().dayHours || 7.8)) })) +
-                    UI.kpi(t("lb.k.pay"), Utils.hours(Math.max(0, f.rb.toPay)), "reports", "", t("lb.k.paySub", { from: Store.org().paidOvertimeFromWeek, to: Store.org().paidOvertimeToWeek, left: Utils.hours(Math.max(0, f.rb.toPay - f.rb.payPaid)) }) + " · " + t("lb.r.toValidate") + " " + Utils.hours(f.rb.payPending)) +
+                    UI.kpi(t("lb.k.pay"), Utils.hours(Math.max(0, f.rb.yr.camp)), "reports", "", t("lb.k.paySub", { from: Store.org().paidOvertimeFromWeek, to: Store.org().paidOvertimeToWeek, left: Utils.hours(Math.max(0, f.rb.yr.camp - f.rb.yr.paid)) }) + " · " + t("lb.r.toValidate") + " " + Utils.hours(f.rb.yr.pending)) +
                     '</div>' : fileTab === "sheet" ? '<p class="info">' + E(t(Permissions.can("timeclock.correction.approve") ? "team.sheetCorrectInfo" : "admin.readOnlyInfo")) + '</p><div id="tmSheet"></div>' :
                     fileTab === "pay" ? LeavePage.payTabHtml(f.rb, x.id) : '<div class="card">')
                 : "") +
@@ -157,11 +157,13 @@ const TeamPage = (() => {
         if (!canClockings()) section = "people";
         else if (!section) section = "clockings";
         const people = x || section === "people";
-        root.innerHTML = UI.pageHeader(t("nav.team"), t("team.subtitle"),
-                (!people || x || !Permissions.can("employees.manage") ? "" : '<button type="button" class="button primary" id="tmNew">' + UI.icon("plus") + E(t("team.new")) + "</button>") +
-                (x ? "" : RegisterPanel.buttonHtml())) +
+        /* 4.7.54: import and "new employee" sit at the right end of the tabs row (icons only on a phone) */
+        const newBtn = !people || x || !Permissions.can("employees.manage") ? "" : '<button type="button" class="button primary act-btn" id="tmNew" title="' + E(t("team.new")) + '" aria-label="' + E(t("team.new")) + '">' + UI.icon("plus") + '<span class="act-label">' + E(t("team.new")) + "</span></button>";
+        const tools = x ? "" : RegisterPanel.buttonHtml() + newBtn;
+        const tabs = canClockings() && !x ? UI.tabs([["clockings", t("team.tab.clockings")], ["people", t("team.tab.people")]], section, "team") : "";
+        root.innerHTML = UI.pageHeader(t("nav.team"), t("team.subtitle"), "") +
             '<p class="banner">' + E(t("admin.demoWarning")) + "</p>" + (x ? "" : '<div id="tmImportBox"></div>') +
-            (canClockings() && !x ? UI.tabs([["clockings", t("team.tab.clockings")], ["people", t("team.tab.people")]], section, "team") : "") +
+            (tabs || tools ? '<div class="tab-row act-row">' + tabs + (tools ? '<div class="act-tools">' + tools + "</div>" : "") + "</div>" : "") +
             (x ? fileHtml(x) : section === "people" ? listHtml() : '<div id="tmClockings"></div>') +
             (x ? "" : '<div id="tmRegView"></div>');
         if (!x) RegisterPanel.attach(root, render);   /* 4.8: whole-workbook import (team lead, quality, director) */

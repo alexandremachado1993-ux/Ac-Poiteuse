@@ -290,26 +290,32 @@ const Hours = (() => {
         const campWeeks = [], payWeeks = [];   /* 4.7.32: validated campaign weeks, to tell which ones are paid late; 4.7.38: every campaign week, for the payment tab */
         const entriesAll = Store.entries();
         const totals = { sunday: 0, holidayWorked: 0, absenceWorked: 0, night: 0, nightPremium: 0, h25: 0, h50: 0, v25: 0, v50: 0 };
+        /* 4.7.47: the yearly counters restart with the ISO year (S1 = first Monday of the year; S53 of 2026 stays in 2026, 28/12 → 03/01) */
+        const cy = isoWeek(Utils.utcDate(Utils.isoLocal(Date.now()))).year, yrs = {};
         forEachWeek((w, sheet) => {
             const s = weekSummary(sheet);
             if (isoDayOf(w.year, w.week, 6) <= upTo) {
+                const Y = yrs[w.year] || (yrs[w.year] = { ready: 0, pending: 0, sunday: 0 }), inYear = w.year === cy;
                 if (registerMethod) {
                     const v = s.register.valued + s.register.premiumsAfter;
                     valued += v;
                     const ready = Math.abs(v) < 1e-9 || weekReady(w, entriesAll);
-                    if (s.register.paid) { payWeeks.push({ year: w.year, week: w.week, v }); toPay += v; if (ready) { payReady += v; campWeeks.push({ sun: isoDayOf(w.year, w.week, 6), v }); } else payPending += v; paidOT.h25 += s.overtime.h25; paidOT.h50 += s.overtime.h50; }
+                    if (s.register.paid) { payWeeks.push({ year: w.year, week: w.week, v }); toPay += v; if (ready) { payReady += v; Y.ready += v; campWeeks.push({ sun: isoDayOf(w.year, w.week, 6), v }); } else { payPending += v; Y.pending += v; } if (inYear) { paidOT.h25 += s.overtime.h25; paidOT.h50 += s.overtime.h50; } }
                     else { bank += v; if (!ready) bankPending += v; }
                     sundayPremium += s.register.sundayPremium;
+                    Y.sunday += s.register.sundayPremium;
                 } else bank += s.toRecover;
                 premiums += s.premiums;
                 premiumNight += s.premiumNight;
                 premiumHoliday += s.premiumHoliday;
                 premiumAbsence += s.premiumAbsence;
-                ["sunday", "holidayWorked", "absenceWorked", "night", "nightPremium"].forEach(k => { totals[k] += s.counters[k]; });
-                totals.h25 += s.overtime.h25;
-                totals.h50 += s.overtime.h50;
-                totals.v25 += s.overtime.v25;
-                totals.v50 += s.overtime.v50;
+                if (inYear) {
+                    ["sunday", "holidayWorked", "absenceWorked", "night", "nightPremium"].forEach(k => { totals[k] += s.counters[k]; });
+                    totals.h25 += s.overtime.h25;
+                    totals.h50 += s.overtime.h50;
+                    totals.v25 += s.overtime.v25;
+                    totals.v50 += s.overtime.v50;
+                }
             } else if (!current || w.year * 100 + w.week > current.year * 100 + current.week) {
                 current = { year: w.year, week: w.week, worked: s.worked, done: s.done, goal: s.goal, toRecover: s.toRecover };
             }
@@ -328,10 +334,19 @@ const Hours = (() => {
             cover -= paid;
             if (delay > 0 && unpaid > 1 / 120 && Utils.addDays(c.sun, delay) < todayIso) payLate += unpaid;
         });
+        /* 4.7.47: payments cover the oldest year first; what an earlier year still owes stays visible ("leftPrev") and the year in progress starts again from zero */
+        let coverC = paidNow, coverS = Store.paidTotals().sunday || 0;
+        const leftPrev = { campaign: 0, sunday: 0 }, yr = { camp: 0, paid: 0, inProgress: 0, pending: 0, sunday: 0, sundayPaid: 0 };
+        Object.keys(yrs).map(Number).sort((a, b) => a - b).forEach(y => {
+            const Y = yrs[y], pc = Math.min(Math.max(coverC, 0), Math.max(Y.ready, 0)), ps = Math.min(Math.max(coverS, 0), Math.max(Y.sunday, 0));
+            coverC -= pc; coverS -= ps;
+            if (y < cy) { leftPrev.campaign += Math.max(Y.ready, 0) - pc; leftPrev.sunday += Math.max(Y.sunday, 0) - ps; }
+            else if (y === cy) Object.assign(yr, { camp: Y.ready + Y.pending, paid: pc, inProgress: Math.max(0, Y.ready - pc), pending: Y.pending, sunday: Y.sunday, sundayPaid: ps });
+        });
         /* register method (3.0): premiums are already inside the valued weeks → total = balance;
            countdown method (2.9.1): raw balance + night 25 % + holiday 50 % (+ leave worked 50 %) */
         return { method: registerMethod ? "register" : "countdown", bank, taken, balance, premiums, premiumNight, premiumHoliday, premiumAbsence,
-            total: registerMethod ? balance : balance + premiums, toPay, valued, sundayPremium, paidOvertime: paidOT, payWeeks, payReady, payPending, payInProgress, payPaid, payLate,
+            total: registerMethod ? balance : balance + premiums, toPay, valued, sundayPremium, paidOvertime: paidOT, payWeeks, payReady, payPending, payInProgress, payPaid, payLate, year: cy, yr, leftPrev,
             bankPending, requested, available: registerMethod ? bank - bankPending - taken - requested : balance + premiums, paid: Store.paidTotals(), counters: totals, current, upTo };
     }
 
@@ -374,6 +389,24 @@ const Hours = (() => {
         const id = Store.profile().id;   /* the person whose hours are shown (an import is made by a manager on someone's file) */
         yearBalances().rows.filter(r => r.year < Number(lastCompletedSunday().slice(0, 4)) && r.remaining > 1 / 120)
             .forEach(r => Store.noticeCarryOver(id, r.year, r.remaining));
+    }
+
+    /* 4.7.47: from 1 December (and while an earlier year is still unpaid) the people who record payments (quality manager, director) are told, once per amount,
+       what is left to pay to each technician: correct a payment already made, or pay and inform the technician. Needs a manager signed in (reads every balance). */
+    function notifyPayYearEnd() {
+        if (!Permissions.can("hours.payment.manage")) return;
+        const today = Utils.isoLocal(Date.now()), cy = isoWeek(Utils.utcDate(today)).year, active = today >= cy + "-12-01";
+        Store.users().filter(u => u.accountStatus !== "disabled").forEach(u => {
+            const rb = Store.withUser(u.id, () => recoveryBalance());
+            const camp = active ? rb.payInProgress : rb.leftPrev.campaign, sun = active ? Math.max(0, rb.sundayPremium - ((rb.paid && rb.paid.sunday) || 0)) : rb.leftPrev.sunday;
+            if (camp + sun > 1 / 120) Store.noticePayYearEnd(u.id, cy, camp + sun, cy + ":" + Math.round(camp * 60) + ":" + Math.round(sun * 60));
+        });
+    }
+
+    /* 4.7.47: week 53 straddles two years (28/12 → 03/01): the new year begins on 1 January but its counters start with S1 */
+    function newYearNote() {
+        const w = isoWeek(Utils.utcDate(Utils.isoLocal(Date.now()))), from = isoDayOf(w.year, w.week, 0), to = isoDayOf(w.year, w.week, 6);
+        return w.week >= 52 && from.slice(0, 4) !== to.slice(0, 4) ? { year: Number(to.slice(0, 4)), prev: w.year, week: w.week, from, to, start: Utils.addDays(to, 1) } : null;
     }
 
     /* 4.9: a week is VALIDATED once locked (sent → team lead → quality / director); hours imported from the register count as validated */
@@ -660,7 +693,7 @@ const Hours = (() => {
         MONTHLY_REFERENCE, DAYS, NIGHT_YEARLY_H, NIGHT_HABITUAL_H, NIGHT_HABITUAL_TIMES,
         mondayOf, isoWeek, monthOfWeek, isoDayOf,
         dayTotal, sheetTotal, sundayTotal, nightTotal,
-        weekCredits, overtime, counters, weekSummary, timeOffTaken, lastCompletedSunday, recoveryBalance, yearBalances, notifyCarryOver, otText, otHtml, payDetail,
+        weekCredits, overtime, counters, weekSummary, timeOffTaken, lastCompletedSunday, recoveryBalance, yearBalances, notifyCarryOver, notifyPayYearEnd, newYearNote, otText, otHtml, payDetail,
         nightLast12Months, weeksOfMonth,
         FIGURES, weekRangeRows, weekSetRows, recoverySummary, isoWeeksIn, payStatus, monthBounds, defaultContract, contractsOf, contractOn, monthlyHours, targetBetween, hoursBetween, yearProgress, weekFigures, monthFigures, sumFigures, leaveDaysBetween, absenceDaysBetween};
 })();

@@ -37,21 +37,17 @@ const ProfilePage = (() => {
             Store.sections().filter(s => p.allSections || p.sectionIds.indexOf(s.id) >= 0).map(s => ' <span class="tag">' + E(s.name) + "</span>").join("") +
             "</p>" +
             '<p class="info">' + E(t("profile.accountInfo")) + "</p></div>" +
-            '<div class="card"><h2>' + E(t("profile.title")) + "</h2>" +
-            '<div class="grid-2"><label>' + E(t("profile.name")) + '<input type="text" id="pfName" maxlength="120" value="' + E(p.name) + '"></label>' +
+            /* 4.7.54: identity and contact (forgotten password: code by e-mail / SMS once the server exists) in one card */
+            '<div class="card pf-wide"><h2>' + E(t("profile.title")) + "</h2>" +
+            '<div class="grid-3"><label>' + E(t("profile.name")) + '<input type="text" id="pfName" maxlength="120" value="' + E(p.name) + '"></label>' +
             /* the hire date drives the leave balance: managed by "employees.manage" only (2.8) */
             "<label>" + E(t("profile.hireDate")) + '<input type="date" id="pfHire" value="' + E(p.hireDate) + '"' +
-            (Permissions.can("employees.manage") ? "" : ' disabled title="' + E(t("profile.hireDateManaged")) + '"') + "></label></div>" +
-            (Permissions.can("employees.manage") ? "" : '<p class="info">' + E(t("profile.hireDateManaged")) + "</p>") +
-            '<p class="info">' + E(t("profile.hireInfo")) + "</p>" +
+            (Permissions.can("employees.manage") ? "" : ' disabled title="' + E(t("profile.hireDateManaged")) + '"') + "></label>" +
             "<label>" + E(t("profile.language")) + '<select id="pfLanguage">' + I18n.optionsHtml(I18n.language()) + "</select></label>" +
-            '<p class="error" id="pfError"></p></div>' +
-
-            /* 4.3: contact for the forgotten password (code by e-mail / SMS once the server exists) */
-            '<div class="card"><h2>' + E(t("profile.contact")) + '</h2><div class="grid-2">' +
             "<label>" + E(t("profile.email")) + '<input type="email" id="pfEmail" maxlength="120" autocomplete="email" value="' + E(p.email) + '"></label>' +
             "<label>" + E(t("profile.phone")) + '<input type="tel" id="pfPhone" maxlength="20" autocomplete="tel" value="' + E(p.phone) + '"></label></div>' +
-            '<p class="info">' + E(t("profile.contactInfo")) + '</p><p id="pfContactMsg"></p></div>';
+            '<p class="info">' + E(t("profile.hireInfo")) + (Permissions.can("employees.manage") ? "" : " " + E(t("profile.hireDateManaged"))) + " " + E(t("profile.contactInfo")) + "</p>" +
+            '<p class="error" id="pfError"></p><p id="pfContactMsg"></p></div>';
         const securityHtml =
             /* 4.7.46: password, PIN and fingerprint / face in one card (accessCard) */
             '<div class="card" id="pfAccess"></div>' +

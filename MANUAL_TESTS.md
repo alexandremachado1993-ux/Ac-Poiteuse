@@ -240,6 +240,41 @@ interface (language selector on the sign-in screen).
 7. Remove the old shortcut from the home screen, open the app in the browser, install it again: icon = clock, name "My Time Keeper".
 8. Version shown in Settings: 4.7.8.
 
+## X. 4.7.51 — Update on a phone (installed Android app)
+1. Publish a new version. Open the installed app, then close it completely and reopen it: it must still show the old version number, with the "new version" message (and the small card).
+2. Tap "Install": a bar with a percentage counts to 100 %, then the app reloads on the new version (the confirmation shows for 3 s).
+3. Tap "Later" instead, close and reopen the app: still the old version, the small card stays. Settings -> Preferences -> update shows the same state.
+4. After the update, switch to airplane mode and reopen the app: it opens from the new copy.
+(The first update from 4.7.50 to 4.7.51 still downloads everything at once; the new behaviour starts from the following update.)
+
+## W. 4.7.50 — Library documents on a wide screen
+1. Library -> "How the application works, by profile" -> Download, open the .html on a desktop screen (1920 px): the text fills the width in several columns, no empty band on the right.
+2. Same file on a phone: one column, no horizontal scroll.
+3. Technician: the card lists only the other profiles; the clocking line says "Accueil" or "Pointer".
+4. Leave section: "un congé d'1 jour se demande 2 jour(s) avant ..." (no "1 jours").
+
+## V. 4.7.49 — "First sign-in" tag
+1. Sign-in screen with accounts that have no password yet: ALL of them (technicians, team lead, quality manager, director, IT) show the tag "première connexion".
+2. After an account has chosen its password, its tag disappears.
+3. Footer of the sign-in screen: version 4.7.49 (if the old number is still shown, reload the page once: the application keeps its previous version in cache until then).
+
+## U. 4.7.48 — Library document "How the application works, by profile"
+1. Settings → Library: the document "How the application works, by profile" is in the family Reference. Open it as a technician: no "Team, reports…" section, no "I'm going on leave", clocking section present.
+2. Same document as team lead: "I'm going on leave" present (who it is for, what it is for, the replacement), no clocking. As quality manager / director: the table of all profiles, payment section and the year-end alert.
+3. Change a rule (Settings → Time rules: leave notice, campaign weeks): the figures of the document change.
+4. Download and Print: every answer of the FAQ is open, logo present. Check on a phone (full-screen reader).
+5. The synchronisation note appears in several sections (intro, sign-in, weeks, leave, payment, notifications, data, FAQ).
+6. Languages: FR / EN / ES / DE, no "{…}" left, no raw key.
+
+## T. 4.7.47 — New year, unpaid hours, alert to the payment managers
+1. Leave board (technician with campaign hours of last year): the Overtime / Sunday figures and "Paid / In progress / To validate" show the year in progress; a line "Still owed from earlier years" appears if last year is not fully paid.
+2. From 28/12 to 03/01: an information line explains that S53 stays in the old year and that the new counters start with S1 (Monday).
+3. Sign in as the quality manager or the director from 1 December: a notification per technician with hours left to pay (link: his file, Payment tab). Signing in again does not repeat it; it comes back only if the amount changes.
+4. Payment tab: "Correct" / "Cancel this payment" still work; after a payment the technician receives the usual notification.
+5. Leave > payment tracking (managers): "Inform the technicians" asks a confirmation, then each technician with a balance due receives a notification (check one account); the message says how many were informed.
+6. A clocking running over midnight stays whole on its start day (setting "Work after midnight" = start, the default); the running one is not stopped.
+7. Version shown in Settings: 4.7.47.
+
 ## S. 4.7.46 — Security card, My workspace, tabs on one line
 1. Phone (iPhone and Android): Settings, Validation, Leave: the tabs stay on ONE line, same height, nothing cut.
 2. Settings > My account > Security: one card "Sign-in and access", one "Current password" field, three tabs on one line (iPhone: "Face ID / Touch ID").
@@ -252,3 +287,22 @@ interface (language selector on the sign-in screen).
 9. Library: pick a family, then "All": the first document is highlighted and shown in the preview.
 10. Version shown in Settings: 4.7.46; no version tag on the identity card.
 11. Computer (wide screen): Security, My workspace (two cards), Rights and access (form | request lists, rights below) and Clients (form | list) show their cards side by side; below 1 100 px (tablet, phone) they stack in one column.
+
+
+## Y. Relay between managers (4.7.52)
+1. Jeremie declares an absence 10 days ahead for 10 days. Log in as Yann, "I'm leaving", dates overlapping: a warning shows the crossing days, Enrique is proposed, 3 actions ticked. Dates not overlapping: nothing shown.
+2. "Save and hand over the relay": Enrique gets a notification and a banner; Settings > Rights shows 3 temporary rights ending on the last crossing day. Jeremie is notified.
+3. Shorten or cancel Jeremie's absence: the rights shrink or disappear and Enrique is told.
+4. "Save without relay": no rights created.
+5. Yann, Jeremie and Enrique all away on overlapping days: the last one to save gets a window "No manager present"; an optional contact can be typed; "Warn the technicians" notifies every technician in the app. A technician sees one banner per absent manager and a warning for the uncovered days in Leave. Real e-mail/SMS is not sent (no server yet).
+
+## Z. Tabs, Team buttons, profile card (4.7.54)
+1. Settings on a computer: "My account / Company / Data / Library" and the markers "Profile / Security / My workspace / Preferences" are on ONE row; the active marker has a coloured line, no framed box. Scroll down: the row stays at the top and the active marker follows.
+2. Same page at tablet width (about 820 px): two tight rows (8 px between them), nothing hidden behind the sticky row. On a phone: the four markers stay under the top bar and a fade shows on the right if they overflow.
+3. Company > Time rules: "Edit the rules" is at the right of the sub-tabs row with an "i"; the "i" shows "Rules applied to the whole team. Click "Edit the rules" to change them; nothing is saved until "Validate"." and closes on a click elsewhere. While editing, Restore / Cancel / Validate take the place of the button.
+4. Every other tab row (To validate > Weeks / Leave / Error reports / History, Leave, Team > Clockings / Employees): same height and text size, 8 px below. Open a dialog with a selector (Security: Password / PIN / Fingerprint): same scale.
+5. Team: with Jeremie, "Import the Excel register" is at the right of the "Clockings / Employees" row; on Employees, "New employee" is next to it. With Enrique only the import. On a phone these are icons (touch each: the name shows).
+6. Leave on a phone: calendar and "+" are icons on the same row as the tabs.
+7. Settings > My account > Profile: ONE card (name, hire date, language / e-mail, mobile phone); saving still works; hire date only for those who manage employees.
+8. Yann declares leave crossing Jeremie's, "Save" WITHOUT relay: Jeremie finds "... handed over no relay: from ... to ..., no manager will be present." in his notifications. With a relay, no such message.
+

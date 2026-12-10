@@ -136,10 +136,10 @@ const LoginPage = (() => {
         root.innerHTML = frame('<div class="card"><h2>' + E(t("login.welcome")) + ' <span aria-hidden="true">👋</span></h2>' +
             '<p class="login-sub">' + E(t("login.pickProfile")) + "</p>" +
             '<ul class="account-list">' + list.map(x =>
-                /* 2.9: no role on the sign-in list (not needed to know who is who); the
-                   "first sign-in" mention only for technicians (request of 10/11/2026) */
+                /* 2.9: no role on the sign-in list (not needed to know who is who). 4.7.49: the "first sign-in" mention
+                   is shown for EVERY account that still has to choose its password (it was technicians only, request of 10/11/2026) */
                 '<li><button type="button" class="account" data-user="' + E(x.id) + '">' + UI.avatar(x.name) + "<span><strong>" + E(x.name) + "</strong>" +
-                (x.pinHash || x.role !== "technician" ? "" : '<br><span class="tag running">' + E(t("login.firstSignIn")) + "</span>") + "</span></button></li>").join("") +
+                (x.pinHash ? "" : '<br><span class="tag running">' + E(t("login.firstSignIn")) + "</span>") + "</span></button></li>").join("") +
             "</ul>" +
             '<p class="login-foot">' + UI.icon("info") + "<span>" + E(t("login.notInList")) + "</span></p></div>");
         wireLanguage(renderList);

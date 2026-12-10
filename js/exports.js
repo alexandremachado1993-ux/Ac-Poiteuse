@@ -129,13 +129,13 @@ const Exports = (() => {
     /* ---------------- HTML document (HTML, PDF, print) ---------------- */
 
     const DOCUMENT_CSS =
-        "body{font:13px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#111;margin:24px;max-width:1000px}" +
+        "body{font:clamp(13px,.45vw + 9px,17px)/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#111;margin:0;padding:24px clamp(14px,3vw,56px)}" +
         "h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}h3{font-size:14px;margin:16px 0 6px}" +
         "table{width:100%;border-collapse:collapse;margin:6px 0 12px}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}" +
         "th{background:#f2f2f2}.num{text-align:right;white-space:nowrap}.info{color:#555}" +
         "table.summary{width:auto;min-width:360px}table.summary tr.strong td{font-weight:700;background:#fafafa}" +
         ".doc-header{margin-bottom:12px}" +
-        "@page{margin:14mm}@media print{body{margin:0}}";
+        "@page{margin:14mm}@media print{body{padding:0}}";
 
     function documentHtml(p) {
         const settings = Store.settings();

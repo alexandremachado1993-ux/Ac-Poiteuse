@@ -333,7 +333,7 @@ const RegisterPanel = (() => {
     }
 
     /* ---------- the Team page: button + preview box ---------- */
-    const buttonHtml = () => !can() ? "" : '<button type="button" class="button secondary" data-regpanel="open">' + UI.icon("upload") + E(t("reg.multi.button")) +
+    const buttonHtml = () => !can() ? "" : '<button type="button" class="button secondary act-btn" data-regpanel="open" title="' + E(t("reg.multi.button")) + '" aria-label="' + E(t("reg.multi.button")) + '">' + UI.icon("upload") + '<span class="act-label">' + E(t("reg.multi.button")) + "</span>" +
         '</button><input type="file" data-regpanel="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>';
 
     function boxHtml() {
