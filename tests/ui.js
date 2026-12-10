@@ -32,7 +32,7 @@ let files=[];const capture=b=>{files=[];b.w.eval("Utils").download=(c,n)=>files.
 // ================= TECHNICIAN =================
 let b=build("fr-FR");await sleep(50);expose(b.w);
 eq([!b.$("#login").hidden,b.$("#shell").hidden],[true,true],"sign-in alone before the shell");eq(text(b,".login-version"),"version "+b.w.eval("SettingsPage").APP_VERSION,"4.7.3: version on the sign-in screen");
-eq(b.$$("[data-user] .avatar").length,5,"accounts with avatars");eq(!!b.$("#lgLang"),true,"language selector on sign-in");
+eq(b.$$("[data-user] .avatar").length,5,"accounts with avatars");eq(b.$$("[data-user] .tag.running").length,5,"4.7.49: every account without a password shows \"première connexion\" (not only technicians)");eq(!!b.$("#lgLang"),true,"language selector on sign-in");
 await signIn(b,"Alexandre","123456",true);
 eq(b.$("#shell").hidden,false,"shell after sign-in");
 /* 3.3: presentation at the first sign-in, identical for everybody, skippable, seen once */
@@ -184,7 +184,7 @@ const oct=b.w.ReportsPage.data().rows.find(r=>r.label.startsWith("octobre"));eq(
 // settings
 go(b,"#settings");eq(b.$$('[data-tabs="settings"] [data-tab]').map(x=>x.dataset.tab),["account","data","library"],"4.7: technician settings groups");
 eq([b.$$('[data-tabs="settingsSub"] [data-tab]').length,b.$$(".ac-chip").map(x=>x.dataset.go)],[0,["profile","security","workspace","preferences"]],"4.7.44: My account is one page with four markers, no sub-tabs");
-b.$('[data-tabs="settings"] [data-tab="library"]').click();eq([b.$$('[data-tabs="settingsSub"] [data-tab]').length,b.$$("#libList .lib-row").map(x=>x.dataset.row)],[0,["rules","family","guide","timesheet","report","leave","backup"]],"4.7.16: library lists only real documents for a technician");
+b.$('[data-tabs="settings"] [data-tab="library"]').click();eq([b.$$('[data-tabs="settingsSub"] [data-tab]').length,b.$$("#libList .lib-row").map(x=>x.dataset.row)],[0,["rules","family","profiles","guide","timesheet","report","leave","backup"]],"4.7.16: library lists only real documents for a technician");
 go(b,"#settings/library");eq(!!b.$("#libAside .lib-prev-body"),true,"4.7.17: wide screen shows the preview panel");capture(b);b.$('[data-row="rules"]').click();b.$('#libAside [data-act="download"]').click();eq(files[0]&&files[0].c.includes("39 h"),true,"reference document");eq(files[0].c.includes("brand-head")&&files[0].c.includes("data:image/png;base64"),true,"4.7.13: reference document carries the company header and logo");
 b.$('[data-row="family"]').click();{const tr=b.$$("#libAside table tbody tr");eq([tr.length,b.$$("#libAside table thead th").map(x=>x.textContent)],[14,["Motif","Nombre de jours","Exception (le cas échéant)","Article de référence"]],"4.7.12: special-leave preview: 14 rows, 4 columns");}
 eq(!!b.$("[data-land]").checked,true,"4.7.12: landscape ticked");b.$("[data-land]").checked=false;b.$("[data-land]").dispatchEvent(new b.w.Event("change"));capture(b);b.$('#libAside [data-act="download"]').click();eq(files[0].c.includes("portrait")&&files[0].c.includes("Code du travail L3142‑4, 2°"),true,"4.7.12: download follows the landscape box");
@@ -530,9 +530,7 @@ eq(b.errors,[],"no JS error (admin)");
  /* 3.0: the team lead decides (first decision final), sees the balances of HIS technicians, requests nothing for himself */
  go(e,"#leave");eq(e.$$('[data-tabs="leave"] [data-tab]').map(x=>x.dataset.tab),["calendar","balances"],"team lead: calendar and team balances (4.7.42: own balances only when granted); the queue is in To validate (4.7)");
  eq(!!e.$("#lvAway"),true,"4.7.42: team lead: quick access \"Je pars en congé\"");
- eq(!!e.$("#lvNew"),true,"4.7.29: team lead: '+' to declare his own absence");
-{e.$("#lvNew").click();const ld=e.w.Store.currentUserId();e.$("#nrType").value="other";e.$("#nrStart").value="2026-12-14";e.$("#nrStart").dispatchEvent(new e.w.Event("change",{bubbles:true}));e.$("#nrEnd").value="2026-12-15";e.$("#nrEnd").dispatchEvent(new e.w.Event("change",{bubbles:true}));const c=e.$("#nrComment");if(c)c.value="Déplacement";e.$("#nrSend").click();
- const mine=e.w.Store.allRequests().filter(x=>x.userId===ld&&x.startDate==="2026-12-14");eq([mine.length,mine[0]&&mine[0].status,mine[0]&&mine[0].declared===true],[1,"approved",true],"4.7.29: a manager's own absence is declared, approved at once, no circuit");}
+ eq(!!e.$("#lvNew"),false,"4.7.51: team lead: no '+' (he signals his absence with the away button only)");
  go(e,"#validation/leave");eq(text(e,'[data-tabs="status"] [data-tab="decide"]'),"À décider1","1 request to decide");
  e.$("#lvReqTable tr[data-open]").click();eq([!!e.$("[data-review]"),!!e.$("[data-decide]")],[false,true],"decision buttons, no opinion step");
  e.$('[data-decide="rejected"]').click();eq(text(e,"#dtErr").includes("commentaire"),true,"refusal without comment refused");
