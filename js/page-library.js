@@ -94,7 +94,7 @@ const LibraryPage = (() => {
         aside.hidden = !wide();
         aside.innerHTML = wide() ? asideHtml(all.find(r => r.key === st.sel)) : "";
         zone.querySelector("#libMsg").textContent = st.msg;
-        zone.querySelectorAll("[data-fam]").forEach(b => b.addEventListener("click", () => { st.family = b.dataset.fam; renderList(); }));
+        zone.querySelectorAll("[data-fam]").forEach(b => b.addEventListener("click", () => { st.family = b.dataset.fam; st.sel = ""; renderList(); }));
         zone.querySelectorAll("[data-row]").forEach(li => {
             const pick = () => { st.sel = li.dataset.row; if (wide()) renderList(); else openActions(all.find(r => r.key === st.sel)); };
             li.addEventListener("click", pick);

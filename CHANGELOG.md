@@ -3,6 +3,54 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.46 — Security in one card, "My workspace" simplified, tabs on one line (09/12/2026)
+- Tabs (every `.segmented`: Settings, Validation, Leave, status and balance filters, report format): on a phone they used to wrap onto two rows. Now ONE line, same height, width shared between the tabs, sideways scrolling as a last resort. Measured on the 5 accounts: 21 cases at 360 px before, none after; computer unchanged (none).
+- Settings > My account > Security: ONE card "Sign-in and access" with ONE current-password field and a selector [Password | PIN | Fingerprint / face] (iPhone / iPad: "Face ID / Touch ID") showing one form at a time; a green dot marks a method already on. "My data" stays below. The "Sign out" button is removed (it is in the profile menu). The first sign-in journey keeps its own quick sign-in card (shared forms: `quickForms`, `wireQuick`).
+- Settings > My account > My workspace: every choice (theme, menu side, start page, menu tabs) is shown on a live read-only preview FIRST (menu left / right on a computer, bottom bar on a phone, start page lit); the app itself changes only on "Apply" ("Cancel" drops the draft, the bar says "not applied yet"). Menu tabs are chips with a handle and a switch (Home and Settings: no switch). "Arrange" opens the dashboard edit mode; "Restore my original layout" is a draft too. The list of the 10 dashboard blocks and the up / down arrows are removed (the dashboard edit mode already does drag, width and hide).
+- Cards side by side on a computer (above 1 100 px; one column below): Security ("Sign-in and access" | "My data"), My workspace ("Display" | "Navigation", split in two cards), Rights and access (request form | the two request lists, individual rights below), Clients (add a client | the list). Profile, Preferences and Backup already had two columns; Team rules keep full-width cards (their fields are already on three columns). The sticky markers get a thin line and a light shadow.
+- Library: at each filter change the first document shown is selected (the preview no longer shows a document that is out of the list).
+- Identity card: the version tag is removed (still in the update card and the footer).
+- Texts (4 languages): new profile.access, ws.cardLook, ws.cardNav, ws.state.clean, ws.state.dirty, ws.apply, ws.applied, ws.dashInfo, ws.arrange, ws.themeAuto; changed lay.resetAll ("Restore my original layout"), lay.resetAllConfirm, pref.tabs ("Menu tabs"), pref.tabsInfo; removed lay.title, lay.general, lay.dash, lay.dashInfo, lay.kind.*, lay.width, lay.w.*, lay.resetAllInfo, lay.editOnDash, pref.tabUp, pref.tabDown, pref.tabsReset, pref.theme.auto.
+- Tests: ui.js (security card, workspace, dashboard arranged in edit mode, library), phone-review.js (tabs on one line); 5692 checks.
+
+## 4.7.45 — New first sign-in journey, corrected paths in the texts (09/12/2026)
+- First sign-in: welcome (name, role, the three first tabs of the person's own menu) → quick tour → accesses → quick sign-in → "You are ready" → optional full tour. Same flow on computer, iPhone and Android.
+- Quick tour: titles no longer doubled on a phone ("AccueilAccueil"); new step "Your account" lights the ⋯ button, which holds the settings on a phone; the bubble never goes below the screen.
+- Accesses: three rows (notifications, protected data, installation) with one-line texts, the network state as a mention. The long texts stay when something is wrong (refused, unsupported, Apple instructions).
+- Quick sign-in step: the same card as Settings > My account > Security (current password asked, PIN, Face ID / fingerprint). The button reads "Later" until a code is saved, then "Continue".
+- "You are ready" screen offers the full tour (chapters: one per tab of the person's menu, then "My workspace" and "Reminders and update"; each chapter opens its page and lights its title, Leave also lights "I'm going on leave" for the managers). A chapter can be run alone or all in a row; the tour comes back to the page it started from. Seen again from Settings > My account > Preferences > "See the presentation again".
+- Direct link #settings/security (the quick sign-in link of the journey). Texts corrected in 4 languages: Settings > Data > Backup / Audit trail (library cards, storage-full message, "my data" card, "rules saved" notice), Settings > My account > Profile (hire date, forgotten password), Settings > My account > Security (quick sign-in).
+- Texts: new tour.account*, access.*.short, intro.later/continue/ready/full.*, chap.*; changed intro.welcome.title ({name}), intro.tour.start, intro.quick, intro.quickLink; removed intro.welcome.text, intro.start.
+- Tests: ui.js updated for the new journey (welcome, tour, accesses, quick sign-in, ready, chapters, #settings/security).
+
+## 4.7.44 — My account on one page, register reading by week (08/12/2026)
+- Settings > My account: the three sub-tabs (Profile, My workspace, Preferences) become ONE page with four markers that stay under the top bar: Profile · Security · My workspace · Preferences. The marker of the visible section lights up; a tap scrolls to the section (no scrolling animation when the device asks for reduced motion). The former links (#settings/workspace, #settings/preferences) still work: they open My account and scroll to the section.
+- New identity card on top (avatar, name, job title, role, sections, version) replacing the former "Account" card. New "Security" section: change password, quick sign-in, my data, sign out.
+- "Application update" card moved from the Data tab to Preferences (after the reminders).
+- Phone: markers sit under the sticky top bar. iPhone / iPad: the quick sign-in says "Face ID / Touch ID" (other devices: "Empreinte / visage"). Safe areas, 16 px fields and the dynamic viewport height were already handled by the app.
+- Register viewer (read only): sheets with a DATE column are read week by week — one block per week (number, dates, days worked, total hours), dates "lun. 03/11/2025", days without hours and empty columns folded away (boxes "Afficher les jours sans heures" and "Afficher toutes les colonnes du fichier" bring them back), 8 weeks per page, rows without a date (TOTAL) kept at the end. Summary strip: sheet, period, weeks, days with hours, total hours. Sheets without a date (e.g. "Resumen") keep the plain Excel-like grid with its marks. The stored file is never changed.
+- Removed unused text: "profile.account", "reg.sum.sheets". New texts in 4 languages: set.tabSecurity, quick.bioApple, reg.sum.weeks, reg.tbl.*.
+- Tests: ui.js updated (My account has no sub-tabs, 4 markers, update card in Preferences and absent from Data); new tests/register-view-4-7-44.js (9 checks).
+
+## 4.7.43 — Leave calendar opens on the week (08/12/2026)
+- The leave calendar now opens on the first tab, "Semaine" (it opened on "Mois").
+
+## 4.7.42 — Quick leave declaration, own balances by grant, register reading (08/12/2026)
+- Leave: new button "Je pars en congé" (team lead, quality manager, director). One window: dates, show in the calendar, replacements validate in my place. The absence appears in the calendar (type "other", declared, no circuit, no effect on balances), the replacement dates are saved, the deciders are notified; a banner shows the current leave with Edit / Cancel (cancelling removes the absence and the replacement). The "Mon absence (remplacement)" card is removed from Preferences.
+- A team lead no longer sees "Mes demandes et soldes" by default: it appears when a manager grants "Consulter ses congés et soldes" (Settings > Access). Quality manager and director keep it.
+- Register (read only): summary strip (sheet, number of sheets, period, days with hours) and a second reading "Par semaine" (week number, dates, days worked, total hours, time off, holidays and leave) next to the table; tighter table. File and values untouched. The file has one sheet per person and one row per day, so "per person" is the sheet tabs.
+- New test: tests/away-register-4-7-42.js (22 checks).
+- Update: the update went through without anything shown when the "new version" window was closed (Escape, click outside) or postponed ("Plus tard" = silent for 3 weeks), because the new worker takes over by itself. Now a card stays at the bottom of the screen as long as a newer version waits ("Version X disponible" + "Mettre à jour"), it carries the download bar (% ) while the files come in, and Escape / click outside no longer silence the window for 3 weeks (only "Plus tard" does).
+
+## 4.7.41 — First sign-in: no more scrolling (08/12/2026)
+- "Choisir un mot de passe" (first sign-in) on a computer: wider card, fields on the left, digit pad on the right; everything fits without scrolling (checked at 1900x990, 1366x640, 1280x720). Short screens get a tighter version. Phones keep the single column.
+- New test: tests/first-signin-4-7-41.js.
+
+## 4.7.40 — Sign-in screen: seconds and time zone (08/12/2026)
+- The clock of the left panel now shows the seconds, small and bold, on the baseline next to the minutes, and ticks every second (it used to be fixed until the next redraw). The ticking stops as soon as the sign-in screen is hidden.
+- A thin line between the time and the date gives the time zone of the device ("Europe/Paris · UTC+1", UTC+2 in summer).
+- New test: tests/login-clock-4-7-40.js (6 checks).
+
 ## 4.7.39 — Leave > Balances: one theme at a time, no sideways scroll (08/12/2026)
 - "Soldes de chaque salarié" no longer shows 13 columns side by side (sideways scroll). A selector (Congé payé / Hors campagne / Campagne) shows one theme at a time: 4 or 5 columns, everybody comparable. Same figures, same labels, same "Reporter des jours" button.
 - On a phone each employee becomes a small card with labelled lines.

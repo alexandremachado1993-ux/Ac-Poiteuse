@@ -58,8 +58,8 @@ const App = (() => {
     const MOVED = { "leave/requests": ["validation", "leave"], clockings: ["team", "clockings"],
         "settings/reference": ["settings", "library"], "settings/readReport": ["settings", "library"], "settings/familyLeave": ["settings", "library"] };   /* 4.7.16: Help became the Documents library */
     const allowedPages = () => ORDER.filter(allowed);
-    function pagesOfUser() {
-        const s = Store.settings();
+    function pagesOfUser(custom) {   /* custom: settings not yet applied (preview of My workspace) */
+        const s = custom || Store.settings();
         const order = Array.isArray(s.navOrder) ? s.navOrder : [], hidden = Array.isArray(s.navHidden) ? s.navHidden : [];
         const rank = p => (order.indexOf(p) >= 0 ? order.indexOf(p) : order.length + ORDER.indexOf(p));
         return allowedPages().filter(p => PINNED.indexOf(p) >= 0 || hidden.indexOf(p) < 0).sort((a, b) => rank(a) - rank(b));
@@ -411,6 +411,7 @@ const App = (() => {
                ignore the next real update, because the state was read only once at load */
             let controlled = !!navigator.serviceWorker.controller;
             navigator.serviceWorker.addEventListener("controllerchange", () => { if (controlled) offerUpdate(); controlled = true; });
+            navigator.serviceWorker.addEventListener("message", e => { const m = e.data || {}; if (m.type === "mtk-progress") updProgress(m.done, m.total); });
             navigator.serviceWorker.register("sw.js").then(reg => {
                 const check = () => reg.update().catch(() => {});
                 /* 4.7.19: also when a new worker is found (installed while an old one controls the page), not only on controllerchange */
@@ -492,10 +493,31 @@ const App = (() => {
         ov.querySelector("[data-upd=go]").addEventListener("click", () => applyUpdate(latest));
         ov.querySelector("[data-upd=go]").focus();
     }
+    /* 4.7.42: a discreet card at the bottom stays visible as long as a newer version is waiting (the window can be closed or
+       postponed, the update used to go through with nothing shown); it also carries the download bar when no window is open */
+    function updPill(latest, pct) {
+        const busy = document.getElementById("updateModal");
+        if (busy && busy.querySelector(".upd-bar")) return;
+        let p = document.getElementById("updatePill");
+        if (!p) {
+            p = document.createElement("div"); p.id = "updatePill"; p.className = "upd-pill"; p.setAttribute("role", "status");
+            p.innerHTML = '<div class="upd-pill-row"><span data-upd="ptext"></span><button type="button" class="button primary" data-upd="pgo"></button></div><div class="upd-bar" hidden><i></i></div>';
+            p.querySelector("[data-upd=pgo]").addEventListener("click", async () => { const v = p.dataset.v || await latestVersion(); if (v) applyUpdate(v); });
+            document.body.appendChild(p);
+        }
+        if (latest) p.dataset.v = latest;
+        p.querySelector("[data-upd=pgo]").textContent = t("app.upd.go");
+        const bar = p.querySelector(".upd-bar");
+        bar.hidden = pct == null;
+        if (pct == null) p.querySelector("[data-upd=ptext]").textContent = t("app.upd.title", { v: p.dataset.v || "" });
+        else { bar.querySelector("i").style.width = pct + "%"; p.querySelector("[data-upd=ptext]").textContent = t("app.upd.pillDl", { pct }); }
+    }
+    const updPillOff = () => { const p = document.getElementById("updatePill"); if (p) p.remove(); };
     function updProgress(done, total) {
-        const ov = document.getElementById("updateModal");
-        if (!ov || !total) return;
+        if (!total) return;
         const pct = Math.min(100, Math.round(done / total * 100));
+        const ov = document.getElementById("updateModal");
+        if (!ov || !ov.querySelector(".upd-bar")) { if (navigator.serviceWorker && navigator.serviceWorker.controller) { if (pct < 100) updPill(null, pct); else latestVersion().then(v => { if (v && v !== SettingsPage.APP_VERSION) updPill(v); }); } return; }   /* a first install (no controller yet) is not an update */
         ov.querySelector(".upd-bar i").style.width = pct + "%";
         ov.querySelector(".upd-bar").classList.remove("ind");
         ov.querySelector("[data-upd=pct]").textContent = pct + " %";
@@ -532,11 +554,14 @@ const App = (() => {
             if (document.getElementById("updateModal")) return;
         }
         const later = Number(mem(LATER_KEY)) || 0, reminder = !!later && Date.now() - later >= REMIND_AFTER;
-        if (!latest || latest === SettingsPage.APP_VERSION || (later && !reminder && !force)) return;
+        if (!latest || latest === SettingsPage.APP_VERSION) { updPillOff(); return; }
+        updPill(latest);
+        if (later && !reminder && !force) return;
         updOffer(latest, reminder);
     }
     /* The new worker downloads every file (progress messages), then takes over; the page reloads on the new version. */
     async function applyUpdate(latest) {
+        updPillOff();
         updBusy();
         const t0 = Date.now();
         const sw = navigator.serviceWorker;
@@ -566,8 +591,8 @@ const App = (() => {
             } else updFail(latest);
         } finally { sw.removeEventListener("message", onMsg); }
     }
-    document.addEventListener("keydown", ev => { const ov = document.getElementById("updateModal"); if (ev.key === "Escape" && ov && ov.dataset.dismiss) updClose(true); });
-    document.addEventListener("click", ev => { const ov = document.getElementById("updateModal"); if (ov && ev.target === ov && ov.dataset.dismiss) updClose(true); });
+    document.addEventListener("keydown", ev => { const ov = document.getElementById("updateModal"); if (ev.key === "Escape" && ov && ov.dataset.dismiss) updClose(false); });
+    document.addEventListener("click", ev => { const ov = document.getElementById("updateModal"); if (ov && ev.target === ov && ov.dataset.dismiss) updClose(false); });
 
     document.addEventListener("DOMContentLoaded", init);
 

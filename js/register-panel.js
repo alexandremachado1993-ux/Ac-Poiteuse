@@ -17,7 +17,7 @@ const RegisterPanel = (() => {
     let onChange = null;              /* called after a change of state (the page redraws its box) */
     let mirror = null;                /* 4.9: faithful copy being imported: { raw, name, size, analysis, current } */
     let mirrorOut = null;             /* 4.9: outcome of the last copy: conformity report */
-    let viewer = null;                /* 4.9: the stored register being browsed: { snap, sheet, page } */
+    let viewer = null;                /* 4.9: the stored register being browsed: { snap, sheet, page, q, ref, empty, allCols, mode } */
     const PAGE = 40;
 
     const can = () => Permissions.can("timeclock.import");
@@ -118,7 +118,7 @@ const RegisterPanel = (() => {
 
     function loadViewer() {
         if (!RegisterMirror.available()) return Promise.resolve();
-        return RegisterMirror.current().then(snap => { viewer = snap ? { snap, sheet: 0, page: 0, q: "", ref: false } : { snap: null }; if (onChange) onChange(); }).catch(() => { viewer = { snap: null }; });
+        return RegisterMirror.current().then(snap => { viewer = snap ? { snap, sheet: 0, page: 0, q: "", ref: false, empty: false, allCols: false, mode: "table" } : { snap: null }; if (onChange) onChange(); }).catch(() => { viewer = { snap: null }; });
     }
 
     /* display of a numeric cell the way its Excel format shows it (dates, times, decimals, %); the exact value stays in the tooltip */
@@ -149,8 +149,94 @@ const RegisterPanel = (() => {
         return { text: out, num: plain, neg: plain && Number(c.v) < 0 };
     }
 
-    /* The table itself (header row = first row of the sheet, kept in view with the first column) and its paging; redrawn alone by the search field */
+    /* 4.7.42: week-by-week reading of one sheet (one row per day, columns found by their TITLE like the import):
+       plain sums of the day cells as typed in the file; the file's own weekly values are not recomputed. null when there is no DATE column */
+    const isoWeek = iso => {
+        const d = Utils.utcDate(iso), dn = (d.getUTCDay() + 6) % 7;
+        d.setUTCDate(d.getUTCDate() - dn + 3);
+        const j = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+        return { y: d.getUTCFullYear(), w: 1 + Math.round(((d - j) / 86400000 - 3 + ((j.getUTCDay() + 6) % 7)) / 7) };
+    };
+    function weekModel(sh) {
+        const by = {}, head = {}, title = {};
+        let maxCol = 0;
+        Object.keys(sh.cells).forEach(ref => { const r = RegisterMirror.rowOf(ref), c = RegisterMirror.colNumber(ref); (by[r] = by[r] || {})[c] = sh.cells[ref]; maxCol = Math.max(maxCol, c);
+            if (r === 1) { head[c] = Utils.simplify(sh.cells[ref].v); title[c] = sh.cells[ref].v; } });
+        const col = names => +(Object.keys(head).find(c => names.indexOf(head[c]) >= 0) || 0);
+        const cDate = col(["date"]), cTotal = col(["total des heures"]), cRec = col(["heures jours recuperation", "recuperation"]), cHol = col(["heures jours feries et conges", "heures jours feries"]);
+        if (!cDate) return null;
+        const num = (r, c) => { const x = c && by[r][c] && by[r][c].t === "n" ? Number(by[r][c].v) : 0; return isFinite(x) ? x : 0; };
+        const weeks = {}, other = [], skip = {};
+        Object.keys(head).forEach(c => { if (head[c] === "semaine" || head[c] === "jour") skip[c] = true; });   /* the week block and the date already say it */
+        Object.keys(by).map(Number).filter(r => r > 1).sort((a, b) => a - b).forEach(r => {
+            const iso = by[r][cDate] && by[r][cDate].t === "n" ? XlsxReader.toIsoDate(Number(by[r][cDate].v)) : null;
+            if (!iso) { other.push(r); return; }
+            const wk = isoWeek(iso), key = wk.y + "-" + String(wk.w).padStart(2, "0");
+            const w = weeks[key] = weeks[key] || { y: wk.y, w: wk.w, from: iso, to: iso, days: 0, total: 0, rec: 0, hol: 0, rows: [] };
+            w.rows.push(r);
+            if (iso < w.from) w.from = iso;
+            if (iso > w.to) w.to = iso;
+            const tot = num(r, cTotal);
+            if (tot > 0) w.days += 1;
+            w.total += tot; w.rec += num(r, cRec); w.hol += num(r, cHol);
+        });
+        const list = Object.keys(weeks).sort().map(k => weeks[k]);
+        return { list, cols: { total: !!cTotal, rec: !!cRec, hol: !!cHol }, by, title, maxCol, cDate, skip, other };
+    }
+    const fr = x => (Math.round(x * 100) / 100).toFixed(2).replace(".", ",");
+    function summaryHtml(m) {
+        const kv = (k, v) => "<div><small>" + E(t(k)) + "</small><b>" + E(String(v)) + "</b></div>";
+        const list = m ? m.list : [];
+        return '<div class="reg-kv reg-sum">' + kv("reg.sum.sheet", viewer.snap.sheets[viewer.sheet].name) +
+            (list.length ? kv("reg.sum.period", Utils.dateDmy(list[0].from) + " → " + Utils.dateDmy(list[list.length - 1].to)) + kv("reg.sum.weeks", list.length) + kv("reg.sum.days", list.reduce((a2, w) => a2 + w.days, 0)) +
+                (m.cols.total ? kv("reg.wk.total", fr(list.reduce((a2, w) => a2 + w.total, 0))) : "") : "") + "</div>";
+    }
+    function weeksHtml(m) {
+        if (!m || !m.list.length) return '<p class="info">' + E(t("reg.wk.none")) + "</p>";
+        const th = k => '<th class="n">' + E(t(k)) + "</th>";
+        return '<div class="reg-frame"><table class="reg-grid reg-weeks"><thead><tr><th>' + E(t("reg.wk.week")) + th("reg.wk.days") + (m.cols.total ? th("reg.wk.total") : "") + (m.cols.rec ? th("reg.wk.rec") : "") + (m.cols.hol ? th("reg.wk.hol") : "") + "</tr></thead><tbody>" +
+            m.list.map(w => '<tr><td class="fc">' + E(t("reg.wk.label", { w: w.w, from: Utils.dateDmy(w.from), to: Utils.dateDmy(w.to) })) + '</td><td class="n">' + w.days + "</td>" +
+                (m.cols.total ? '<td class="n">' + fr(w.total) + "</td>" : "") + (m.cols.rec ? '<td class="n">' + fr(w.rec) + "</td>" : "") + (m.cols.hol ? '<td class="n">' + fr(w.hol) + "</td>" : "") + "</tr>").join("") +
+            "</tbody></table></div><p class=\"info\">" + E(t("reg.wk.note")) + "</p>";
+    }
+
+    /* 4.7.44: compact reading of a sheet with a DATE column — one block per week, dates "lun. 03/11/2025", days without hours and empty columns folded away
+       (the stored file is untouched; the boxes bring them back). 8 weeks a page. */
+    const WEEKS_PAGE = 8;
+    function daysHtml(m) {
+        const st = viewer.snap.styles, q = (viewer.q || "").trim().toLowerCase();
+        const used = (r, c) => { const x = m.by[r][c]; return !!x && x.v !== undefined && String(x.v).trim() !== "" && !(x.t === "n" && Number(x.v) === 0); };
+        const dayRows = m.list.reduce((a2, w) => a2.concat(w.rows), []);
+        const cols = [m.cDate];
+        for (let c = 1; c <= m.maxCol; c++) if (c !== m.cDate && (viewer.allCols || (!m.skip[c] && dayRows.some(r => used(r, c))))) cols.push(c);
+        const busy = r => { for (let c = 1; c <= m.maxCol; c++) if (c !== m.cDate && !m.skip[c] && used(r, c)) return true; return false; };
+        const dateText = r => { const iso = XlsxReader.toIsoDate(Number(m.by[r][m.cDate].v));
+            return new Date(iso + "T00:00:00Z").toLocaleDateString(I18n.locale(), { weekday: "short", timeZone: "UTC" }) + " " + Utils.dateDmy(iso); };
+        const cell = (r, c) => { const x = m.by[r][c]; return x ? cellView(x, st) : null; };
+        const lineText = r => cols.map(c => c === m.cDate && m.by[r][c] && m.by[r][c].t === "n" && XlsxReader.toIsoDate(Number(m.by[r][c].v)) ? dateText(r) : (cell(r, c) || { text: "" }).text).join(" ").toLowerCase();
+        const keep = r => (!q || lineText(r).indexOf(q) >= 0);
+        const weeks = m.list.map(w => ({ w, rows: w.rows.filter(r => (viewer.empty || busy(r)) && keep(r)) })).filter(x => x.rows.length);
+        const rest = m.other.filter(r => busy(r) && keep(r));
+        const pages = Math.max(1, Math.ceil(weeks.length / WEEKS_PAGE)), page = Math.min(viewer.page, pages - 1), shown = weeks.slice(page * WEEKS_PAGE, page * WEEKS_PAGE + WEEKS_PAGE);
+        viewer.page = page;
+        const td = (r, c, first) => { const x = m.by[r][c], v = x ? cell(r, c) : null;
+            return "<td" + (first ? ' class="fc"' : v && v.num ? ' class="n' + (v.neg ? " neg" : "") + '"' : "") + (x ? ' title="' + E((x.f !== undefined ? "=" + (x.f || "(shared " + x.fsi + ")") + " → " : "") + (x.v === undefined ? "" : x.v)) + '"' : "") + ">" + E(first ? dateText(r) : v ? v.text : "") + "</td>"; };
+        const head = "<tr>" + cols.map((c, i) => "<th" + (i === 0 ? ' class="fc"' : "") + ">" + E(i === 0 ? t("reg.tbl.date") : String(m.title[c] === undefined ? "" : m.title[c])) + "</th>").join("") + "</tr>";
+        const body = shown.map(x => '<tr class="wk"><td class="fc" colspan="' + cols.length + '"><div class="wk-t">' + E(m.cols.total ? t("reg.tbl.weekHead", { w: x.w.w, from: Utils.dateDmy(x.w.from), to: Utils.dateDmy(x.w.to), n: x.w.days, h: fr(x.w.total) })
+                : t("reg.wk.label", { w: x.w.w, from: Utils.dateDmy(x.w.from), to: Utils.dateDmy(x.w.to) })) + "</div></td></tr>" +
+            x.rows.map(r => "<tr>" + cols.map((c, i) => td(r, c, i === 0)).join("") + "</tr>").join("")).join("") +
+            (page === pages - 1 && rest.length ? '<tr class="wk"><td class="fc" colspan="' + cols.length + '"><div class="wk-t">' + E(t("reg.tbl.other")) + "</div></td></tr>" +
+                rest.map(r => { const first = Object.keys(m.by[r]).map(Number).sort((a2, b2) => a2 - b2).map(c => (cell(r, c) || { text: "" }).text).find(x => x !== "") || "";
+                    return '<tr><td class="fc">' + E(first) + "</td>" + cols.slice(1).map(c => td(r, c, false)).join("") + "</tr>"; }).join("") : "");
+        return '<div class="reg-frame hide-ref"><table class="reg-grid reg-days"><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>" +
+            '<div class="reg-foot"><span class="info">' + E(weeks.length ? t("reg.tbl.page", { from: page * WEEKS_PAGE + 1, to: Math.min(weeks.length, page * WEEKS_PAGE + WEEKS_PAGE), n: weeks.length }) + (q ? t("reg.mir.view.filtered") : "") : t("reg.mir.view.noRows")) + "</span>" +
+            '<span><button type="button" class="button mini" data-mirror="prev"' + (page ? "" : " disabled") + ">" + E(t("reg.mir.view.prev")) + '</button> <button type="button" class="button mini" data-mirror="next"' + (page < pages - 1 ? "" : " disabled") + ">" + E(t("reg.mir.view.next")) + "</button></span></div>";
+    }
+
+    /* The table itself and its paging; redrawn alone by the search field. A sheet without a DATE column (summary sheets) keeps the plain Excel-like grid (header row = first row, kept in view with the first column) */
     function viewerBodyHtml() {
+        if (viewer.mode === "weeks") return weeksHtml(weekModel(viewer.snap.sheets[viewer.sheet]));
+        { const m = weekModel(viewer.snap.sheets[viewer.sheet]); if (m && m.list.length) return daysHtml(m); }
         const sh = viewer.snap.sheets[viewer.sheet], by = {}, rows = [];
         let maxCol = 0;
         Object.keys(sh.cells).forEach(ref => { const r = RegisterMirror.rowOf(ref); (by[r] = by[r] || {})[RegisterMirror.colNumber(ref)] = sh.cells[ref]; maxCol = Math.max(maxCol, RegisterMirror.colNumber(ref)); });
@@ -172,10 +258,15 @@ const RegisterPanel = (() => {
 
     function viewerHtml() {
         if (!viewer || !viewer.snap) return "";
+        const wm = weekModel(viewer.snap.sheets[viewer.sheet]), weeks = viewer.mode === "weeks", flat = !(wm && wm.list.length), mode = (k, key) => '<button type="button" role="tab" data-mirror="mode" data-m="' + k + '" class="' + (viewer.mode === k ? "active" : "") + '" aria-selected="' + (viewer.mode === k) + '">' + E(t(key)) + "</button>";
         return '<div class="card reg-view"><h3>' + E(t("reg.mir.view.title")) + '</h3><p class="info">' + E(t("reg.mir.view.meta", { file: viewer.snap.file, date: Utils.dateDmy(Utils.isoLocal(new Date(viewer.snap.at).getTime())) })) + "</p><p class=\"info\">" + E(t("reg.mir.view.note")) + "</p>" +
+            summaryHtml(wm) +
             '<div class="reg-tools"><div class="toggle" role="tablist" aria-label="' + E(t("reg.mir.col.sheet")) + '">' + viewer.snap.sheets.map((s2, i) => '<button type="button" role="tab" data-mirror="sheet" data-i="' + i + '" class="' + (i === viewer.sheet ? "active" : "") + '" aria-selected="' + (i === viewer.sheet) + '">' + E(s2.name) + "</button>").join("") + "</div>" +
-            '<input type="search" data-mirror="q" value="' + E(viewer.q || "") + '" placeholder="' + E(t("reg.mir.view.search")) + '" aria-label="' + E(t("reg.mir.view.search")) + '">' +
-            '<label class="check reg-ref"><input type="checkbox" data-mirror="ref"' + (viewer.ref ? " checked" : "") + "> " + E(t("reg.mir.view.refs")) + '</label></div><div id="regBody">' + viewerBodyHtml() + "</div></div>";
+            '<div class="toggle" role="tablist">' + mode("table", "reg.mode.table") + mode("weeks", "reg.mode.weeks") + "</div>" +
+            (weeks ? "" : '<input type="search" data-mirror="q" value="' + E(viewer.q || "") + '" placeholder="' + E(t("reg.mir.view.search")) + '" aria-label="' + E(t("reg.mir.view.search")) + '">' +
+            (flat ? '<label class="check reg-ref"><input type="checkbox" data-mirror="ref"' + (viewer.ref ? " checked" : "") + "> " + E(t("reg.mir.view.refs")) + "</label>" :
+                '<label class="check reg-ref"><input type="checkbox" data-mirror="empty"' + (viewer.empty ? " checked" : "") + "> " + E(t("reg.tbl.empty")) + "</label>" +
+                '<label class="check reg-ref"><input type="checkbox" data-mirror="allcols"' + (viewer.allCols ? " checked" : "") + "> " + E(t("reg.tbl.allcols")) + "</label>")) + '</div><div id="regBody">' + viewerBodyHtml() + "</div></div>";
     }
 
     /* the buttons of the copy: CSV of the anomalies, sheet tabs, search, Excel marks and paging of the viewer */
@@ -190,8 +281,11 @@ const RegisterPanel = (() => {
         root.querySelectorAll("[data-mirror]").forEach(el => {
             const k = el.getAttribute("data-mirror");
             if (k === "sheet") el.addEventListener("click", () => { viewer.sheet = +el.dataset.i; viewer.page = 0; redraw(); });
+            else if (k === "mode") el.addEventListener("click", () => { viewer.mode = el.dataset.m; redraw(); });
             else if (k === "q") el.addEventListener("input", () => { viewer.q = el.value; viewer.page = 0; redrawBody(); });
             else if (k === "ref") el.addEventListener("change", () => { viewer.ref = el.checked; redrawBody(); });
+            else if (k === "empty") el.addEventListener("change", () => { viewer.empty = el.checked; viewer.page = 0; redrawBody(); });
+            else if (k === "allcols") el.addEventListener("change", () => { viewer.allCols = el.checked; viewer.page = 0; redrawBody(); });
             else if (k === "csv") el.addEventListener("click", () => {
                 const list = (mirrorOut && mirrorOut.analysis ? mirrorOut.analysis : mirror && mirror.analysis).anomalies;
                 const url = URL.createObjectURL(new Blob([RegisterMirror.anomaliesCsv(list)], { type: "text/csv;charset=utf-8" }));

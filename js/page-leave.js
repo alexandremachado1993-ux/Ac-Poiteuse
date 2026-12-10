@@ -33,7 +33,7 @@ const LeavePage = (() => {
     Store.REQUEST_STATUSES.forEach(k => { STATUS_KEYS[k] = "leave.status." + k; });
     const TYPES = Store.REQUEST_TYPES;
     let root = null;
-    const st = { tab: "", view: "month", year: 0, month: 0, weekStart: "", person: "", type: "", showRejected: false, status: "", msg: null, bal: "cp" };
+    const st = { tab: "", view: "week", year: 0, month: 0, weekStart: "", person: "", type: "", showRejected: false, status: "", msg: null, bal: "cp" };
 
     /* rights (permissions.js): final decision, team lead's opinion, team view.
        3.0: with rule 10.1 the team lead decides too (first decision is final) */
@@ -891,6 +891,60 @@ const LeavePage = (() => {
         return rows.length - 1;
     }
 
+    /* ---------- 4.7.42: quick access "I'm going on leave" (team lead, quality manager, director) ---------- */
+    const awayOffer = () => Permissions.can("leave.self.declare") && !Permissions.can("leave.self.request");
+    function awayDates() {
+        const p = Store.profile(), today = Utils.isoLocal(Date.now());
+        let from = p.awayFrom, to = p.awayTo;
+        if (!from && p.awayRequestId) {
+            const r = Store.requests().find(x => x.id === p.awayRequestId);
+            if (r) { from = r.startDate; to = r.endDate; }
+        }
+        return from && to && to >= today ? { from, to, replace: !!p.awayFrom } : null;
+    }
+    function awayBarHtml() {
+        const a = awayOffer() ? awayDates() : null;
+        return a ? '<div class="banner info away-bar">' + UI.icon("calendar") + "<span>" + E(t(a.replace ? "away.bar" : "away.barCal", { from: Utils.dateDmy(a.from), to: Utils.dateDmy(a.to) })) +
+            '</span><span class="spacer"></span><button type="button" class="button" id="lvAwayEdit">' + E(t("away.edit")) + '</button><button type="button" class="button" id="lvAwayOff">' + E(t("away.cancel")) + "</button></div>" : "";
+    }
+    function paintAwayBar() {
+        const z = root.querySelector("#lvAwayBar");
+        if (!z) return;
+        z.innerHTML = awayBarHtml();
+        if (z.querySelector("#lvAwayEdit")) z.querySelector("#lvAwayEdit").addEventListener("click", openAway);
+        if (z.querySelector("#lvAwayOff")) z.querySelector("#lvAwayOff").addEventListener("click", () => {
+            if (!confirm(t("away.cancelConfirm"))) return;
+            Store.clearAway(); paintAwayBar(); render();
+        });
+    }
+    function openAway() {
+        const cur = awayDates();
+        UI.openSheet("<h2>" + E(t("away.title")) + '</h2><p class="info">' + E(t("away.intro")) + "</p>" +
+            '<div class="grid-2"><label>' + E(t("leave.from")) + '<input type="date" id="awFrom" value="' + E(cur ? cur.from : "") + '"></label>' +
+            "<label>" + E(t("away.to")) + '<input type="date" id="awTo" value="' + E(cur ? cur.to : "") + '"></label></div>' +
+            '<label class="away-check"><input type="checkbox" id="awCal" checked> <span>' + E(t("away.cal")) + "<small>" + E(t("away.calInfo")) + "</small></span></label>" +
+            '<label class="away-check"><input type="checkbox" id="awRep" checked> <span>' + E(t("away.rep")) + "<small>" + E(t("away.repInfo")) + "</small></span></label>" +
+            '<p class="banner warn">' + E(t("away.noHours")) + "</p>" +
+            '<p id="awError" class="error"></p>' +
+            '<div class="actions"><button type="button" class="button primary" id="awSave">' + UI.icon("check") + E(t("common.save")) + "</button>" +
+            '<span class="spacer"></span><button type="button" class="button" data-close>' + E(t("common.cancel")) + "</button></div>",
+        dlg => {
+            const q = x => dlg.querySelector(x);
+            q("#awSave").addEventListener("click", () => {
+                const from = q("#awFrom").value, to = q("#awTo").value, cal = q("#awCal").checked, rep = q("#awRep").checked;
+                if (!from || !to) { q("#awError").textContent = t("leave.errDates"); return; }
+                if (to < from) { q("#awError").textContent = t("leave.errOrder"); return; }
+                if (!cal && !rep) { q("#awError").textContent = t("away.errNone"); return; }
+                if (cal && overlaps(me(), from, to, Store.profile().awayRequestId)) { q("#awError").textContent = t("leave.errOverlap"); return; }
+                const r = Store.declareAway(from, to, { calendar: cal, replace: rep, comment: t("away.comment") });
+                if (r !== true) { q("#awError").textContent = t(r === "badDates" ? "pref.awayErr" : "lv.err.forbidden"); return; }
+                UI.closeSheet();
+                const d = Utils.localDate(from); st.year = d.getFullYear(); st.month = d.getMonth();
+                paintAwayBar(); render();
+            });
+        });
+    }
+
     /* ---------- Render ---------- */
 
     /* Tabs by permission: own requests first (who requests leave), calendar, team balances.
@@ -899,7 +953,8 @@ const LeavePage = (() => {
         const declareOnly = !Permissions.can("leave.self.request") && Permissions.can("leave.self.declare");   /* 4.7.29: a manager declares his own absences, the calendar stays first */
         return (Permissions.can("leave.self.request") ? [["mine", t("cal.myTab")]] : [])
             .concat([["calendar", t("cal.title")]])
-            .concat(declareOnly ? [["mine", t("cal.myTab")]] : [])
+            /* 4.7.42: a team lead sees "My requests and balances" only when a manager grants "leave.self.view"; the managers keep it */
+            .concat(declareOnly && Permissions.canAny(["leave.self.view", "leave.global.approve"]) ? [["mine", t("cal.myTab")]] : [])
             .concat(Permissions.canAny(["leave.global.view", "leave.team.view"]) ? [["balances", t("cal.balancesTab")]] : []);
     }
 
@@ -926,9 +981,12 @@ const LeavePage = (() => {
         /* 4.1.4: the "+" sits at the end of the tab line (no line of its own) */
         root.innerHTML = UI.pageHeader(t("nav.leave"), t(seesTeam() ? "cal.subtitleAdmin" : "cal.subtitle")) +
             '<div class="tab-row">' + UI.tabs(tabsOf(), st.tab, "leave") +
+            (awayOffer() ? '<button type="button" class="button away-btn" id="lvAway">' + UI.icon("calendar") + "<span>" + E(t("away.button")) + "</span></button>" : "") +
             (canNew ? '<button type="button" class="button primary plus-only" id="lvNew" aria-label="' + E(t("leave.newRequest")) + '" title="' + E(t("leave.newRequest")) + '">' + UI.icon("plus") + '<span class="plus-label">' + E(t("leave.newRequest")) + "</span></button>" : "") +
-            "</div>" + '<div id="lvBody"></div>';
+            '</div><div id="lvAwayBar"></div><div id="lvBody"></div>';
         if (canNew) root.querySelector("#lvNew").addEventListener("click", openNewRequest);
+        if (root.querySelector("#lvAway")) root.querySelector("#lvAway").addEventListener("click", openAway);
+        paintAwayBar();
         UI.onTabs(root, "leave", k => { st.tab = k; st.msg = null; App.setSub("leave", k); render(); UI.fadeIn(root.querySelector("#lvBody")); });
         render();
     }

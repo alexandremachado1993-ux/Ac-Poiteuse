@@ -28,7 +28,7 @@ const LoginPage = (() => {
             I18n.optionsHtml(I18n.language(), true) + "</select></div>" +
             '<aside class="login-side"><div class="login-brand"><img src="images/app-icon.svg" alt=""><span>' + E(t("app.title")) +
             "<small>" + E(t("app.tagline")) + "</small></span></div>" +
-            '<div class="login-time"><div class="login-clock">' + Utils.clock(now) + '</div><div class="login-date">' + UI.icon("calendar") +
+            '<div class="login-time"><div class="login-clock">' + Utils.clock(now) + '<span class="sec">:' + Utils.clockSeconds(now) + '</span></div><div class="login-tz">' + E(Utils.timeZoneLabel(now)) + '</div><div class="login-date">' + UI.icon("calendar") +
             "<span>" + E(Utils.longDate(Utils.isoLocal(now))) + "</span></div></div>" +
             '<div class="login-company"><img src="images/logo.png" alt="Auxiliar Conservera"><span>Auxiliar Conservera</span></div></aside>' +
             '<div class="login-main"><div class="login-card' + (narrow ? " narrow" : "") + '">' + inner + "</div></div>" +
@@ -160,14 +160,14 @@ const LoginPage = (() => {
 
     function renderNewPassword(x) {
         const language = x.language || I18n.language();
-        root.innerHTML = frame('<form class="card" id="lgForm"><h2>' + E(t("login.newPasswordTitle", { name: x.name })) + "</h2>" +
+        root.innerHTML = frame('<form class="card np-form" id="lgForm"><h2>' + E(t("login.newPasswordTitle", { name: x.name })) + "</h2>" +
             '<p class="info">' + E(t("login.firstSignInInfo")) + "</p>" +
             "<label>" + E(t("profile.language")) + '<select id="lgLanguage">' + I18n.optionsHtml(language) + "</select></label>" +
             UI.usernameField(x.name) + passwordField("lgPassword", "login.password", "new-password") +
             passwordField("lgConfirm", "login.confirm", "new-password") + keypadHtml() +
             '<p class="info">' + E(t("login.rule", { n: Auth.MIN_LENGTH })) + "</p>" +
             '<p class="error" id="lgError"></p>' +
-            '<div class="actions"><button type="submit" class="button primary wide">' + E(t("common.save")) + "</button></div>" + fullKeyboardLink() + backLink() + "</form>", true);
+            '<div class="actions"><button type="submit" class="button primary wide">' + E(t("common.save")) + "</button></div>" + fullKeyboardLink() + backLink() + "</form>", false);
         wireBack();
         wireTouchKeyboard(root.querySelector("#lgForm"));
         wireLanguage(() => renderNewPassword(x));
@@ -302,10 +302,26 @@ const LoginPage = (() => {
         renderList();
     }
 
+    /* 4.7.40: the clock of the left panel shows the seconds, so it ticks every second — only while the sign-in screen is displayed */
+    let tick = null;
+    function startTick() {
+        if (tick) clearInterval(tick);
+        tick = setInterval(() => {
+            const clk = root && !root.hidden && root.querySelector(".login-clock");
+            if (!clk) { clearInterval(tick); tick = null; return; }
+            const now = Date.now(), sec = clk.querySelector(".sec");
+            if (clk.firstChild.nodeValue !== Utils.clock(now)) clk.firstChild.nodeValue = Utils.clock(now);
+            if (sec) sec.textContent = ":" + Utils.clockSeconds(now);
+            const date = root.querySelector(".login-date span"), day = Utils.longDate(Utils.isoLocal(now));
+            if (date && date.textContent !== day) date.textContent = day;
+        }, 1000);
+    }
+
     function init(callback) {
         root = document.getElementById("login");
         onSignedIn = callback;
         render();
+        startTick();
     }
 
     return { init, render };

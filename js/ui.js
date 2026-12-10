@@ -300,6 +300,8 @@ const UI = (() => {
         ind.style.height = active.offsetHeight + "px";
         ind.style.transform = "translate(" + active.offsetLeft + "px," + active.offsetTop + "px)";
         if (instant) { void ind.offsetWidth; ind.style.transition = ""; }
+        /* 4.7.46: tabs that do not fit scroll sideways; the active one is centred (no page scroll) */
+        if (seg.scrollWidth > seg.clientWidth + 1) seg.scrollLeft = active.offsetLeft - (seg.clientWidth - active.offsetWidth) / 2;
         seg.classList.add("ready");
     }
 

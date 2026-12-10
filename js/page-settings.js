@@ -1,7 +1,8 @@
 /* =============================================================
    page-settings.js — Settings (version 2.6)
-   Tabs from the PERMISSIONS (2.8): Profile · My workspace (3.2, everybody:
-   display only, layout.js) · Preferences (reminders, absence of a manager) ·
+   Tabs from the PERMISSIONS (2.8): My account = ONE page (4.7.44) with four
+   markers — Profile · Security · My workspace (3.2, everybody: display only,
+   layout.js) · Preferences (accesses, reminders, application update) ·
    Team rules and Clients (settings.manage) · Sections (users.manage) ·
    Rights & access (permissions.request / permissions.manage) · Audit
    trail (audit.view) · Backup (own account; full backup with
@@ -15,7 +16,7 @@ const SettingsPage = (() => {
 
     const E = Utils.escape;
     const t = I18n.t;
-    const APP_VERSION = "4.7.39";
+    const APP_VERSION = "4.7.46";
     let root = null;
     let tab = "profile";
 
@@ -23,7 +24,7 @@ const SettingsPage = (() => {
     const TABS = [
         ["profile", "set.tabProfile", null],
         ["workspace", "set.tabWorkspace", null],       /* 3.2: "My workspace" (display only) for everybody */
-        /* 3.0: "My preferences" — 3.3: accesses of the app and presentation (everybody), reminders (who clocks), absence (managers) */
+        /* 3.0: "My preferences" — 3.3: accesses of the app and presentation (everybody), reminders (who clocks); 4.7.42: the manager absence moved to Leave ("I am going on leave") */
         ["preferences", "set.tabPreferences", null],
         ["rules", "set.tabRules", ["settings.view", "settings.manage"]],       /* read only with settings.view */
         ["clients", "set.tabClients", ["settings.view", "settings.manage"]],
@@ -52,94 +53,92 @@ const SettingsPage = (() => {
             : Notification.permission === "denied" ? t("settings.notif.denied") : t("settings.notif.notYet");
     }
 
-    /* 3.2: widths offered for a dashboard block (twelfths of the page width) */
-    const WIDTH_KEYS = { 3: "lay.w.quarter", 4: "lay.w.third", 6: "lay.w.half", 8: "lay.w.twoThirds", 12: "lay.w.full" };
-
-    /* 3.2: "Customise my workspace" — display only, saved in the person's own settings */
-    function workspace(zone) {
-        const s = Store.settings();
-        const shown = App.pagesOfUser();
-        const tabs = shown.concat(App.allowedPages().filter(k => shown.indexOf(k) < 0));
-        const dash = DashboardPage.catalog();
-        const blocks = Layout.arrange(dash.view, dash.blocks);
-        const opt = (v, cur, key) => '<option value="' + v + '"' + (cur === v ? " selected" : "") + ">" + E(t(key)) + "</option>";
-        const handle = (id, name) => '<button type="button" class="icon-button drag-handle" data-drag data-drag-id="' + E(id) + '" aria-label="' + E(t("lay.move", { name })) +
-            '" title="' + E(t("lay.moveHint")) + '">' + UI.icon("grip") + "</button>";
-        zone.innerHTML = '<div class="card"><h2>' + E(t("lay.title")) + '</h2><p class="info">' + E(t("lay.intro")) + "</p>" +
-            '<h3>' + E(t("lay.general")) + "</h3>" +
-            '<div class="grid-2"><label>' + E(t("pref.theme")) + '<select id="stTheme">' + opt("auto", s.theme, "pref.theme.auto") + opt("light", s.theme, "pref.theme.light") +
-                opt("dark", s.theme, "pref.theme.dark") + "</select></label>" +
-            "<label>" + E(t("pref.menuSide")) + '<select id="stSide">' + opt("left", s.menuSide, "pref.side.left") + opt("right", s.menuSide, "pref.side.right") + "</select></label></div>" +
-            '<p class="info">' + E(t("pref.menuSideInfo")) + "</p>" +
-            "<label>" + E(t("pref.startPage")) + '<select id="stStart"><option value="">' + E(t("pref.startDefault")) + "</option>" +
-            shown.map(k => '<option value="' + k + '"' + (s.startPage === k ? " selected" : "") + ">" + E(App.labelOf(k)) + "</option>").join("") + "</select></label></div>" +
-            '<div class="card"><h2>' + E(t("pref.tabs")) + '</h2><p class="info">' + E(t("pref.tabsInfo")) + '</p><ul class="tab-order" id="stTabs">' +
-            tabs.map((k, i) => { const pinned = App.PINNED.indexOf(k) >= 0, on = shown.indexOf(k) >= 0, name = App.labelOf(k);
-                return '<li data-tab-key="' + k + '">' + handle(k, name) + '<label class="check"><input type="checkbox" data-tab-show' + (on ? " checked" : "") + (pinned ? " disabled" : "") + "> " + E(name) + "</label>" +
-                    '<span class="actions"><button type="button" class="icon-button" data-tab-move="-1"' + (i === 0 ? " disabled" : "") + ' aria-label="' + E(t("pref.tabUp", { tab: name })) + '">' + UI.icon("left") + "</button>" +
-                    '<button type="button" class="icon-button" data-tab-move="1"' + (i === tabs.length - 1 ? " disabled" : "") + ' aria-label="' + E(t("pref.tabDown", { tab: name })) + '">' + UI.icon("right") + "</button></span></li>"; }).join("") +
-            '</ul><div class="actions"><button type="button" class="button" id="stTabsReset">' + E(t("pref.tabsReset")) + "</button></div></div>" +
-            '<div class="card"><h2>' + E(t("lay.dash")) + '</h2><p class="info">' + E(t("lay.dashInfo")) + '</p><ul class="tab-order" id="stBlocks">' +
-            blocks.map(b => '<li data-block="' + E(b.id) + '" data-default-size="' + b.size + '">' + handle(b.id, b.label) +
-                '<label class="check"><input type="checkbox" data-block-show' + (b.hidden ? "" : " checked") + "> " + E(b.label) + " " +
-                UI.badge(t(b.kind === "widget" ? "lay.kind.widget" : "lay.kind.block"), b.kind === "widget" ? "info" : "neutral") + "</label>" +
-                '<select data-block-size aria-label="' + E(t("lay.width", { name: b.label })) + '"' + (b.sizes.length < 2 ? " disabled" : "") + ">" +
-                b.sizes.map(w => '<option value="' + w + '"' + (w === b.size ? " selected" : "") + ">" + E(t(WIDTH_KEYS[w])) + "</option>").join("") + "</select></li>").join("") +
-            '</ul><div class="actions"><a class="button primary" href="#dashboard" id="stDashEdit">' + UI.icon("dashboard") + E(t("lay.editOnDash")) + "</a>" +
-            '<button type="button" class="button" id="stDashReset">' + E(t("lay.resetDash")) + "</button></div></div>" +
-            '<div class="card"><h2>' + E(t("lay.resetAll")) + '</h2><p class="info">' + E(t("lay.resetAllInfo")) + '</p><div class="actions">' +
-            '<button type="button" class="button danger" id="stResetAll">' + UI.icon("undo") + E(t("lay.resetAll")) + "</button></div></div>";
-        wireWorkspace(zone, dash.view);
+    /* 4.7.46: "My workspace" — every choice is shown on the live preview FIRST (a draft, `ws`); the app itself changes only on "Apply".
+       Display only, saved in the person's own settings. The preview shows the menu on the side (computer) or the bar at the bottom (phone) by CSS. */
+    let ws = null;
+    const effective = d => JSON.stringify([d.theme, d.menuSide, d.startPage || "", App.pagesOfUser(d).join(","), !!d.resetDash]);
+    function previewHtml(d) {
+        const dark = d.theme === "dark" || (d.theme === "auto" && !!window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        const shown = App.pagesOfUser(d), open = shown.indexOf(d.startPage) >= 0 ? d.startPage : shown[0];
+        const one = k => '<span' + (k === open ? ' class="on"' : "") + ">" + E(App.labelOf(k)) + "</span>";
+        return '<div class="pv' + (dark ? " dark" : "") + (d.menuSide === "right" ? " right" : "") + '" aria-hidden="true"><div class="pv-menu">' + shown.map(one).join("") +
+            '</div><div class="pv-page"><i class="w3"></i><i></i><i></i><i class="w3"></i></div><div class="pv-bar">' +
+            shown.filter(k => k !== "settings").slice(0, 4).map(one).join("") + "</div></div>";
     }
 
-    function wireWorkspace(zone, view) {
+    function workspace(zone, keep) {
+        const s = Store.settings();
+        if (!keep || !ws) ws = { theme: s.theme, menuSide: s.menuSide, startPage: s.startPage || "", navOrder: (s.navOrder || []).slice(), navHidden: (s.navHidden || []).slice(), resetDash: false };
+        const shown = App.pagesOfUser(ws);
+        const tabs = shown.concat(App.allowedPages().filter(k => shown.indexOf(k) < 0));
+        const handle = (id, name) => '<button type="button" class="icon-button drag-handle" data-drag data-drag-id="' + E(id) + '" aria-label="' + E(t("lay.move", { name })) +
+            '" title="' + E(t("lay.moveHint")) + '">' + UI.icon("grip") + "</button>";
+        zone.innerHTML = '<div class="card ws"><h2>' + E(t("ws.cardLook")) + '</h2><p class="info">' + E(t("lay.intro")) + "</p>" + previewHtml(ws) +
+            '<div class="ws-apply"><span id="wsState" class="ws-state"></span><span class="actions"><button type="button" class="button" id="wsCancel">' + E(t("common.cancel")) +
+            '</button><button type="button" class="button primary" id="wsApply">' + E(t("ws.apply")) + "</button></span></div>" +
+            '<div class="ws-row"><strong>' + E(t("pref.theme")) + "</strong>" + UI.tabs([["auto", t("ws.themeAuto")], ["light", t("pref.theme.light")], ["dark", t("pref.theme.dark")]], ws.theme, "stTheme") + "</div>" +
+            '<div class="ws-row ws-wide"><strong>' + E(t("pref.menuSide")) + "</strong>" + UI.tabs([["left", t("pref.side.left")], ["right", t("pref.side.right")]], ws.menuSide, "stSide") + "</div>" +
+            '<p class="info ws-wide">' + E(t("pref.menuSideInfo")) + "</p>" +
+            '<div class="ws-row"><span><strong>' + E(t("pref.startPage")) + '</strong></span><select id="stStart" aria-label="' + E(t("pref.startPage")) + '"><option value="">' + E(t("pref.startDefault")) + "</option>" +
+            shown.map(k => '<option value="' + k + '"' + (ws.startPage === k ? " selected" : "") + ">" + E(App.labelOf(k)) + "</option>").join("") + "</select></div>" +
+            "</div>" +
+            '<div class="card ws"><h2>' + E(t("ws.cardNav")) + '</h2><strong>' + E(t("pref.tabs")) + '</strong><p class="info">' + E(t("pref.tabsInfo")) + '</p><ul class="mt" id="stTabs">' +
+            tabs.map(k => { const pinned = App.PINNED.indexOf(k) >= 0, on = shown.indexOf(k) >= 0, name = App.labelOf(k);
+                return '<li data-tab-key="' + k + '"' + (on ? "" : ' class="off"') + ">" + handle(k, name) + "<span>" + E(name) + "</span>" +
+                    (pinned ? "" : '<label class="sw"><input type="checkbox" data-tab-show' + (on ? " checked" : "") + ' aria-label="' + E(name) + '"><i></i></label>') + "</li>"; }).join("") +
+            '</ul>' +
+            '<div class="ws-row"><span><strong>' + E(t("nav.dashboard")) + "</strong><small>" + E(t("ws.dashInfo")) + '</small></span><a class="button primary" href="#dashboard" id="stDashEdit">' +
+            UI.icon("dashboard") + E(t("ws.arrange")) + "</a></div>" +
+            '<p class="ws-reset"><button type="button" class="link" id="stResetAll">' + E(t("lay.resetAll")) + "</button></p></div>";
+        wireWorkspace(zone);
+        sync(zone);
+    }
+
+    /* redraws the preview and the Apply bar from the draft */
+    function sync(zone, message) {
+        const dirty = effective(ws) !== effective(Store.settings());
+        zone.querySelector(".pv").outerHTML = previewHtml(ws);
+        const st = zone.querySelector("#wsState");
+        st.textContent = message || t(dirty ? "ws.state.dirty" : "ws.state.clean");
+        st.className = "ws-state" + (dirty ? " dirty" : message ? " done" : "");
+        zone.querySelector("#wsApply").disabled = zone.querySelector("#wsCancel").disabled = !dirty;
+    }
+
+    function wireWorkspace(zone) {
         const q = x => zone.querySelector(x);
-        q("#stStart").addEventListener("change", e => Store.updateSettings({ startPage: e.target.value }));
-        q("#stTheme").addEventListener("change", e => { Store.updateSettings({ theme: e.target.value }); App.applyDisplay(); });
-        q("#stSide").addEventListener("change", e => { Store.updateSettings({ menuSide: e.target.value }); App.applyDisplay(); });
-        /* tabs: the list on screen IS the order; saved, then the menu and this zone are redrawn */
-        const saveTabs = () => {
+        q("#stStart").addEventListener("change", e => { ws.startPage = e.target.value; sync(zone); });
+        UI.onTabs(zone, "stTheme", k => { ws.theme = k; sync(zone); });
+        UI.onTabs(zone, "stSide", k => { ws.menuSide = k; sync(zone); });
+        /* tabs: the list on screen IS the order; it is read into the draft, nothing is saved yet */
+        const readTabs = () => {
             const items = [].slice.call(zone.querySelectorAll("#stTabs li"));
-            Store.updateSettings({ navOrder: items.map(li => li.dataset.tabKey),
-                navHidden: items.filter(li => !li.querySelector("[data-tab-show]").checked).map(li => li.dataset.tabKey) });
-            App.buildNav(); workspace(zone);
+            ws.navOrder = items.map(li => li.dataset.tabKey);
+            ws.navHidden = items.filter(li => { const c = li.querySelector("[data-tab-show]"); return c && !c.checked; }).map(li => li.dataset.tabKey);
+            items.forEach(li => li.classList.toggle("off", ws.navHidden.indexOf(li.dataset.tabKey) >= 0));
+            sync(zone);
         };
-        Layout.sortable(q("#stTabs"), { item: "li", onEnd: saveTabs });
-        zone.querySelectorAll("[data-tab-show]").forEach(c => c.addEventListener("change", saveTabs));
-        zone.querySelectorAll("[data-tab-move]").forEach(b => b.addEventListener("click", () => {
-            const li = b.closest("li"), list = li.parentNode;
-            if (b.dataset.tabMove === "-1") list.insertBefore(li, li.previousElementSibling); else list.insertBefore(li.nextElementSibling, li);
-            saveTabs();
-        }));
-        q("#stTabsReset").addEventListener("click", () => { Store.updateSettings({ navOrder: [], navHidden: [] }); App.buildNav(); workspace(zone); });
-        /* dashboard blocks: same list principle, saved by Layout (display only) */
-        const saveBlocks = () => Layout.saveFrom(view, [].slice.call(zone.querySelectorAll("#stBlocks li")).map(li => ({ id: li.dataset.block,
-            size: +li.querySelector("[data-block-size]").value, defaultSize: +li.dataset.defaultSize, hidden: !li.querySelector("[data-block-show]").checked })));
-        Layout.sortable(q("#stBlocks"), { item: "li", onEnd: saveBlocks });
-        zone.querySelectorAll("[data-block-show], [data-block-size]").forEach(c => c.addEventListener("change", saveBlocks));
+        Layout.sortable(q("#stTabs"), { item: "li", onEnd: readTabs });
+        zone.querySelectorAll("[data-tab-show]").forEach(c => c.addEventListener("change", readTabs));
+        q("#wsCancel").addEventListener("click", () => workspace(zone));
+        q("#wsApply").addEventListener("click", () => {
+            if (ws.resetDash && !confirm(t("lay.resetAllConfirm"))) return;
+            Store.updateSettings(Object.assign({ theme: ws.theme, menuSide: ws.menuSide, startPage: ws.startPage, navOrder: ws.navOrder, navHidden: ws.navHidden }, ws.resetDash ? { dashLayout: {} } : {}));
+            App.applyDisplay(); App.buildNav();
+            workspace(zone); sync(zone, t("ws.applied"));
+        });
         q("#stDashEdit").addEventListener("click", () => DashboardPage.setEditing(true));
-        q("#stDashReset").addEventListener("click", () => { Layout.save(view, null); workspace(zone); });
         q("#stResetAll").addEventListener("click", () => {
-            if (!confirm(t("lay.resetAllConfirm"))) return;
-            Store.updateSettings({ navOrder: [], navHidden: [], menuSide: "left", theme: "auto", startPage: "", dashLayout: {} });
-            App.applyDisplay(); App.buildNav(); workspace(zone);
+            ws = { theme: "auto", menuSide: "left", startPage: "", navOrder: [], navHidden: [], resetDash: true };
+            workspace(zone, true);
         });
     }
 
     function preferences(zone) {
         const s = Store.settings();
-        const me = Store.profile();
         const dayName = d => new Date(2024, 0, 7 + d).toLocaleDateString(I18n.locale(), { weekday: "short" });
-        /* 3.0: declared absence of a manager (replacement rules 8 and 9) */
-        const manager = Permissions.canAny(["leave.team.approve", "leave.global.approve", "timesheet.week.review", "timesheet.week.lock"]);
         const access = '<div class="card"><h2>' + E(t("access.title")) + '</h2><p class="info">' + E(t("access.intro")) + '</p><div id="stAccess"></div>' +
             '<div class="actions"><button type="button" class="button" id="stIntro">' + UI.icon("play") + E(t("access.replay")) + "</button></div></div>";
-        const general = access + (manager ? '<div class="card"><h2>' + E(t("pref.away")) + "</h2>" +
-                '<p class="info">' + E(t("pref.awayInfo")) + "</p>" +
-                '<div class="grid-2"><label>' + E(t("leave.from")) + '<input type="date" id="stAwayFrom" value="' + E(me.awayFrom || "") + '"></label>' +
-                "<label>" + E(t("leave.to")) + '<input type="date" id="stAwayTo" value="' + E(me.awayTo || "") + '"></label></div>' +
-                '<div class="actions"><button type="button" class="button primary" id="stAwaySave">' + E(t("common.save")) + "</button>" +
-                '<button type="button" class="button" id="stAwayClear">' + E(t("pref.awayClear")) + '</button><span id="stAwayMsg"></span></div></div>' : "");
+        const general = access;
         if (!Permissions.can("timeclock.self")) {
             zone.innerHTML = general;
             wireGeneral(zone);
@@ -164,17 +163,13 @@ const SettingsPage = (() => {
         const q = x => zone.querySelector(x);
         Welcome.fillAccesses(q("#stAccess")).then(refresh);
         q("#stIntro").addEventListener("click", () => Welcome.open());
-        if (!q("#stAwaySave")) return;
-        const done = ok => { q("#stAwayMsg").className = ok ? "success" : "error"; q("#stAwayMsg").textContent = t(ok ? "pref.saved" : "pref.awayErr"); };
-        q("#stAwaySave").addEventListener("click", () => done(Store.setAway(q("#stAwayFrom").value, q("#stAwayTo").value)));
-        q("#stAwayClear").addEventListener("click", () => { q("#stAwayFrom").value = ""; q("#stAwayTo").value = ""; done(Store.setAway("", "")); });
     }
 
     /* Fills the zone under the tabs */
-    /* 4.7.22: "Application update" card (Data tab): version, manual check, automatic check + permission */
+    /* 4.7.22: "Application update" card (4.7.44: in Preferences, after the reminders): version, manual check, automatic check + permission */
     function mountUpdate(zone) {
         const on = !!Store.settings().autoUpdate;
-        zone.insertAdjacentHTML("afterbegin", '<div class="card" id="stUpd"><h2>' + E(t("set.upd.title")) + "</h2><p>" + E(t("settings.version", { v: APP_VERSION })) + "</p>" +
+        zone.insertAdjacentHTML("beforeend", '<div class="card" id="stUpd"><h2>' + E(t("set.upd.title")) + "</h2><p>" + E(t("settings.version", { v: APP_VERSION })) + "</p>" +
             '<div class="actions"><button type="button" class="button" id="stUpdCheck">' + E(t("set.upd.check")) + "</button></div>" +
             '<p class="info" id="stUpdMsg" role="status"></p>' +
             '<label class="check"><input type="checkbox" id="stUpdAuto"' + (on ? " checked" : "") + "> " + E(t("set.upd.auto")) + '</label><p class="info" id="stUpdAutoMsg"></p></div>');
@@ -205,10 +200,9 @@ const SettingsPage = (() => {
     function zone() {
         const z = root.querySelector("#stZone");
         /* 4.1.2: short forms on two columns (computer), wide tables and rule grids on the full width */
-        z.className = "st-zone " + (["profile", "workspace", "preferences", "backup"].indexOf(tab) >= 0 ? "st-columns" : "st-full");
-        if (tab === "profile") ProfilePage.init(z);
-        else if (tab === "workspace") workspace(z);
-        else if (tab === "preferences") preferences(z);
+        stopSpy();
+        z.className = "st-zone " + (tab === "backup" ? "st-columns" : tab === "profile" ? "st-account" : "st-full");
+        if (tab === "profile") accountPage(z);
         else if (tab === "backup") AdminPanels.BackupPanel.init(z);
         else if (tab === "sections") AdminPanels.SectionsPanel.init(z);
         else if (tab === "access") AdminPanels.AccessPanel.init(z);
@@ -223,14 +217,68 @@ const SettingsPage = (() => {
             z.querySelectorAll("input:not([type=search]), select, textarea").forEach(el => { el.disabled = true; });
             z.insertAdjacentHTML("afterbegin", '<p class="banner info">' + E(t("set.readOnly")) + "</p>");
         }
+        /* 4.7.46: cards side by side on a computer (CSS above 1 100 px): request form | the two request lists, rights below; add-a-client | the list */
+        const cards = z.querySelectorAll(":scope > .card").length;
+        z.classList.toggle("st-access", tab === "access" && cards === 4);
+        z.classList.toggle("st-clients", tab === "clients" && cards === 2);
         refresh();
+    }
+
+    /* 4.7.44: My account = one page, four markers that stay under the top bar; the one of the visible section lights up */
+    const ACCOUNT = ["profile", "security", "workspace", "preferences"];   /* markers of the one page; the former sub-tabs and #settings/security stay valid in a link */
+    const MARKERS = [["profile", "set.tabProfile"], ["security", "set.tabSecurity"], ["workspace", "set.tabWorkspace"], ["preferences", "set.tabPreferences"]];
+    let target = "";
+    let spyOff = null;
+    function stopSpy() { if (spyOff) { spyOff(); spyOff = null; } }
+    function accountPage(z) {
+        z.innerHTML = '<div class="ac-page"><nav class="ac-chips" aria-label="' + E(t("set.g.account")) + '">' +
+            MARKERS.map(([k, l]) => '<button type="button" class="ac-chip" data-go="' + k + '">' + E(t(l)) + "</button>").join("") + "</nav>" +
+            MARKERS.map(([k, l]) => '<section class="ac-sec" id="ac-' + k + '" data-sec="' + k + '"><h2 class="ac-title">' + E(t(l)) + '</h2><div class="st-zone ' + (k === "security" || k === "workspace" ? "st-pair" : "st-columns") + '" data-body></div></section>').join("") + "</div>";
+        const body = k => z.querySelector("#ac-" + k + " [data-body]");
+        ProfilePage.init(body("profile"), body("security"));
+        workspace(body("workspace"));
+        preferences(body("preferences"));
+        mountUpdate(body("preferences"));
+        const chips = [].slice.call(z.querySelectorAll(".ac-chip"));
+        const secs = MARKERS.map(m => z.querySelector("#ac-" + m[0]));
+        const nav = z.querySelector(".ac-chips");
+        /* the phone has a sticky top bar: the markers sit under it, and a jump leaves the title visible */
+        const place = () => {
+            const tb = document.querySelector(".topbar");
+            const h = tb && tb.offsetParent !== null ? tb.offsetHeight : 0;
+            nav.style.top = h + "px";
+            z.querySelector(".ac-page").style.setProperty("--ac-top", (h + nav.offsetHeight + 8) + "px");
+        };
+        const light = () => {
+            if (!nav.offsetParent) return;
+            const line = nav.getBoundingClientRect().bottom + 24;
+            let on = 0;
+            secs.forEach((el, i) => { if (el.getBoundingClientRect().top <= line) on = i; });
+            if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) on = secs.length - 1;   /* end of page: the last marker */
+            chips.forEach((c, i) => { c.classList.toggle("on", i === on); if (i === on) c.setAttribute("aria-current", "true"); else c.removeAttribute("aria-current"); });
+        };
+        const go = k => {
+            const el = z.querySelector("#ac-" + k);
+            if (!el || !el.scrollIntoView) return;
+            place();
+            const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            el.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+        };
+        chips.forEach(c => c.addEventListener("click", () => go(c.dataset.go)));
+        let frame = 0;
+        const onScroll = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; light(); }); };
+        window.addEventListener("scroll", onScroll, { passive: true });
+        window.addEventListener("resize", place);
+        spyOff = () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", place); };
+        place(); light();
+        if (target) { const k = target; target = ""; requestAnimationFrame(() => go(k)); }
     }
 
     /* Group tabs and sub-tabs drawn once per group; a sub-tab click only redraws the zone */
     function subTabs() {
         const subs = subsOf(groupOf(tab));
         const z = root.querySelector("#stSubs");
-        z.innerHTML = subs.length > 1 ? UI.tabs(subs, tab, "settingsSub", "sub") : "";
+        z.innerHTML = subs.length > 1 && groupOf(tab)[0] !== "account" ? UI.tabs(subs, tab, "settingsSub", "sub") : "";
         UI.onTabs(z, "settingsSub", k => { tab = k; App.setSub("settings", k); zone(); UI.fadeIn(root.querySelector("#stZone")); });
     }
     function layout() {
@@ -250,7 +298,14 @@ const SettingsPage = (() => {
 
     /* Deep link (#settings/rules) and URL sync */
     function setTab(k) {
-        if (!tabsOf().some(x => x[0] === k) || k === tab) return;
+        if (!tabsOf().some(x => x[0] === (k === "security" ? "profile" : k))) return;
+        if (ACCOUNT.indexOf(k) >= 0) {   /* the three former sub-tabs are now markers of one page */
+            target = k === "profile" ? "" : k;
+            if (tab !== "profile") { tab = "profile"; if (root) layout(); }
+            else if (target && root && root.querySelector("#ac-" + target)) { const k2 = target; target = ""; const e2 = root.querySelector("#ac-" + k2); if (e2.scrollIntoView) e2.scrollIntoView(); }
+            return;
+        }
+        if (k === tab) return;
         tab = k;
         if (root) layout();
     }

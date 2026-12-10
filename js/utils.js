@@ -79,6 +79,15 @@ const Utils = (() => {
         const d = new Date(ms);
         return pad(d.getHours()) + ":" + pad(d.getMinutes());
     }
+    /* 4.7.40: seconds of a time ("42") and the time zone of the device ("Europe/Paris · UTC+1") */
+    function clockSeconds(ms) { return pad(new Date(ms).getSeconds()); }
+    function timeZoneLabel(ms) {
+        const off = -new Date(ms).getTimezoneOffset(), a = Math.abs(off), h = Math.floor(a / 60), m = a % 60;
+        const utc = "UTC" + (off < 0 ? "−" : "+") + h + (m ? ":" + pad(m) : "");
+        let zone = "";
+        try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { zone = ""; }
+        return zone ? zone + " · " + utc : utc;
+    }
 
     /* "YYYY-MM-DD" → "DD/MM/YYYY" (format used in every language and in CSV files) */
     /* amount in euros, in the language of the app (one definition for the pay sheet and the balances page) */
@@ -250,7 +259,7 @@ const Utils = (() => {
 
     return {
         pad, isoLocal, localDate, utcDate, addDays, timestamp,
-        hm, hours, parseHours, stopwatch, clock, dateDmy, dayName, longDate, monthName, dateTime, days, printHtml,
+        hm, hours, parseHours, stopwatch, clock, clockSeconds, timeZoneLabel, dateDmy, dayName, longDate, monthName, dateTime, days, printHtml,
         escape, simplify, uid, eur, download, readText, parseCsv, toCsv, parseDate, parseTime, vibrate
     };
 })();

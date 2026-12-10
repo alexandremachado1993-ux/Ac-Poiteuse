@@ -14,7 +14,8 @@ const ui=fs.readFileSync(path.join(root,"js/ui.js"),"utf8");
 eq(/#6B6B6B/i.test(ui),false,"no grey in the avatar palette");
 eq([/function usernameField/.test(ui),/autocomplete="username"/.test(ui),/readonly/.test(ui),/tabindex="-1"/.test(ui),/E\(name \|\| ""\)/.test(ui)],[true,true,true,true,true],"account-name field: username, read-only, out of Tab order, escaped");
 const src=f=>fs.readFileSync(path.join(root,f),"utf8");
-eq([/UI\.usernameField\(x\.name\) \+\s*\n?\s*passwordField\("lgPassword", "login\.password", "current-password"/.test(src("js/page-login.js")),/UI\.usernameField\(Store\.profile\(\)\.name\) \+ passwordField\("pfCurrent"/.test(src("js/page-profile.js"))],[true,true],"account-name field on sign-in and on the change-password form");
+eq([/UI\.usernameField\(x\.name\) \+\s*\n?\s*passwordField\("lgPassword", "login\.password", "current-password"/.test(src("js/page-login.js")),/UI\.usernameField\(Store\.profile\(\)\.name\) \+\s*\n?\s*passwordField\("pfCurrent"/.test(src("js/page-profile.js"))],[true,true],"account-name field on sign-in and on the change-password form");
+eq(/\.segmented \{ display: flex; flex-wrap: nowrap; overflow-x: auto; width: 100%/.test(src("css/style.css")),true,"4.7.46: tabs stay on one line on a phone (no wrapping onto several rows)");
 const {M}=load();
 const o=M.I18n.optionsHtml("fr",true);eq([o.includes("FR — Français"),o.includes("EN — English")],[true,true],"compact option list keeps full names when the screen is not a phone");
 }catch(e){ko++;console.log("ERROR",e.stack)}

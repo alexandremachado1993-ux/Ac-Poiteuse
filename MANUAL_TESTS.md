@@ -15,7 +15,7 @@ interface (language selector on the sign-in screen).
 | # | Action | Expected result | OK |
 |---|---|---|---|
 | A1 | Sign in | Menu: Dashboard, Clocking, Leave & absences, Reports, Settings. **No** Team | ☐ |
-| A1b | First sign-in | Presentation in 7 steps; "Skip" closes it; it does not come back at the next sign-in | ☐ |
+| A1b | First sign-in | Welcome (name, role, 3 lines) → quick tour (phone: step "Your account" on the ⋯ button, titles not doubled) → accesses (3 rows) → quick sign-in (button "Later", "Continue" once a code is saved) → "You are ready" → full tour by chapters. "Skip" closes at any step; nothing comes back at the next sign-in. Check on a real iPhone and a real Android | ☐ |
 | A1c | Last step → Allow notifications, protected data, install (https address) | The browser asks; the state becomes "On" | ☐ |
 | A1d | Profile → Quick sign-in: PIN 1234 | Refused (too simple); 2580 accepted with the current password | ☐ |
 | A1e | Sign out, pick Alexandre | PIN screen; signed in at the 4th digit; "Use my password" works | ☐ |
@@ -34,14 +34,14 @@ interface (language selector on the sign-in screen).
 | A8c | Cancel a request not decided yet | Status "Cancelled", history kept | ☐ |
 | A8d | A one-day request | Duration choice: full day / morning / afternoon (0.5 day) | ☐ |
 | A8e | A request for tomorrow | Yellow notice-period banner; the deciders receive "late request" | ☐ |
-| A9 | Settings | Tabs: Profile, My workspace, Preferences, Backup, Reference document. **No** Time rules, Audit trail, Rights | ☐ |
+| A9 | Settings | Groups: My account, Data (Backup), Library. **No** Time rules, Audit trail, Rights. My account = one page with four markers (Profile, Security, My workspace, Preferences) that stay under the top bar; a tap scrolls to the section (4.7.44) | ☐ |
 | A9b | My workspace → My tabs: drag Reports up by its handle, untick Leave & absences | Menu reordered; Dashboard and Settings cannot be unticked; `#leave` still opens | ☐ |
 | A9c | My workspace → Menu position: right; Theme: dark | Menu on the right on a computer, bottom bar on a phone; dark theme | ☐ |
 | A9d | Dashboard → Customise: drag a tile, make "My week" wider (+), hide a tile (eye), Done | Order, width and hidden tile kept; nothing else changes (hours, balance) | ☐ |
 | A9e | Sign out, close the browser, reopen, sign in | Same menu, theme and dashboard as left | ☐ |
 | A9f | Phone or tablet: Customise, drag a block by its handle with the finger | Block moved, the page does not scroll during the drag | ☐ |
 | A9g | My workspace → Reset my presentation | Theme automatic, menu on the left, default tabs and dashboard | ☐ |
-| A10 | Profile | Job title and section "Sud" shown; hire date cannot be changed | ☐ |
+| A10 | My account > Profile | Job title and section "Sud" shown; hire date cannot be changed | ☐ |
 | A11 | Timesheet → open a day | **No** ✎ button, nor "Add", nor "Import"; "Report an error" button | ☐ |
 | A12 | Report an error (e.g. "real departure 17:30") | Report sent; error reports card: Pending | ☐ |
 | A13 | Settings → Backup → download a backup, open it in an editor, add a request with `"status": "approved"` and change a setting, then restore my settings | Only the setting changes; message "Settings restored (1). Ignored…"; **no leave added**, balance unchanged | ☐ |
@@ -240,3 +240,15 @@ interface (language selector on the sign-in screen).
 7. Remove the old shortcut from the home screen, open the app in the browser, install it again: icon = clock, name "My Time Keeper".
 8. Version shown in Settings: 4.7.8.
 
+## S. 4.7.46 — Security card, My workspace, tabs on one line
+1. Phone (iPhone and Android): Settings, Validation, Leave: the tabs stay on ONE line, same height, nothing cut.
+2. Settings > My account > Security: one card "Sign-in and access", one "Current password" field, three tabs on one line (iPhone: "Face ID / Touch ID").
+3. Password tab: wrong current password refused; correct one + new password twice = "Password changed", fields emptied.
+4. PIN tab: save a code (green dot on the tab, tab stays open); remove it (dot disappears). On a phone over https, the fingerprint / face tab offers the button.
+5. No "Sign out" button in Security; sign-out is in the profile menu.
+6. My workspace: change the theme, the menu side, hide or move a tab: ONLY the preview changes ("not applied yet"), the app does not move. "Apply" then changes the app; "Cancel" drops the draft. On a phone the preview shows the bottom bar and there is no "Menu position" row.
+7. "Menu tabs": chips with a handle and a switch (Home and Settings: no switch); drag a chip, switch another off: the preview follows. "Arrange" opens the dashboard edit mode.
+8. "Restore my original layout": fills the preview with the original (theme auto, menu left, tabs, dashboard); "Apply" asks a confirmation and applies it.
+9. Library: pick a family, then "All": the first document is highlighted and shown in the preview.
+10. Version shown in Settings: 4.7.46; no version tag on the identity card.
+11. Computer (wide screen): Security, My workspace (two cards), Rights and access (form | request lists, rights below) and Clients (form | list) show their cards side by side; below 1 100 px (tablet, phone) they stack in one column.

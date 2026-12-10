@@ -37,15 +37,27 @@ await signIn(b,"Alexandre","123456",true);
 eq(b.$("#shell").hidden,false,"shell after sign-in");
 /* 3.3: presentation at the first sign-in, identical for everybody, skippable, seen once */
 {const dlg=b.$("#sheet");eq([dlg.hasAttribute("open"),!!b.$("#sheet .intro"),!!b.$("#introTour")],[true,true,true],"4.9: welcome card opened at the first sign-in");
+ eq([b.$("#sheet .intro h2").textContent.startsWith("Bienvenue Alexandre"),b.$$("#sheet .intro-lines li strong").map(x=>x.textContent)],[true,["Pointer","Congés","Mes heures"]],"4.7.45: welcome: personalised title, the three first tabs of the technician's menu");
  /* jsdom has no layout: every tab counts as visible */
  const rectOrig=b.w.Element.prototype.getBoundingClientRect;b.w.Element.prototype.getBoundingClientRect=()=>({left:5,top:5,right:15,bottom:15,width:10,height:10});
  b.$("#introTour").click();await sleep(120);
  const names=[];let guard=0;
  while(b.$(".tour-pop")&&guard++<12){names.push(b.$(".tour-pop strong").textContent);const n=b.$("#tourNext");n.click();await sleep(5);}
- eq([names.slice(0,4),names.length>=5,!b.$(".tour-pop")],[["Accueil","Pointer","Congés","Mes heures"],true,true],"4.9: guided tour — one step per tab of the technician's menu, then closes");
- await sleep(30);b.w.Element.prototype.getBoundingClientRect=rectOrig;
- eq([dlg.hasAttribute("open"),!!b.$("#introDone"),b.$$("#introAccess .access-list li").length>=2,!!b.$('#introAccess li .badge'),b.w.Store.settings().introDone],[true,true,true,true,true],"4.9: after the tour: accesses with their state");
- b.$("#introDone").click();
+ eq([names.slice(0,4),names.includes("Votre compte"),names.every(n=>n===n.trim()&&!/^(\S+)\1$/.test(n)),!b.$(".tour-pop")],[["Accueil","Pointer","Congés","Mes heures"],true,true,true],"4.9: guided tour — one step per tab of the technician's menu, the account button, titles never doubled, then closes");
+ await sleep(30);
+ eq([dlg.hasAttribute("open"),!!b.$("#introDone"),b.$$("#introAccess .access-list li").length,!!b.$('#introAccess li .badge'),!!b.$("#introAccess .access-net"),b.w.Store.settings().introDone],[true,true,3,true,true,true],"4.7.45: after the tour: three accesses (notifications, protected data, installation) and the network state as a mention");
+ b.$("#introDone").click();await sleep(60);
+ eq([!!b.$("#introQuickCard #pfPin"),b.$("#introQuickNext").textContent,b.$("#introQuick").getAttribute("href")],[true,"Plus tard","#settings/security"],"4.7.45: quick sign-in step: the card of Security, 'Later' until a code is saved");
+ b.$("#introQuickNext").click();
+ eq([!!b.$("#introFull"),!!b.$("#introLater"),dlg.hasAttribute("open")],[true,true,true],"4.7.45: 'You are ready' screen offers the full tour");
+ b.$("#introFull").click();
+ eq(b.$$(".chap-row strong").map(x=>x.textContent),["Pointer","Congés","Mes heures","Mon espace","Rappels et mise à jour"],"4.7.45: chapters of a technician = his menu tabs + workspace + reminders");
+ b.$$(".chap-row")[0].click();await sleep(400);
+ eq([dlg.hasAttribute("open"),(b.$(".tour-pop strong")||{}).textContent],[false,"Chapitre 1 sur 5 · Pointer"],"4.7.45: a chapter opens its page and lights it");
+ b.$("#tourNext").click();await sleep(300);
+ eq([dlg.hasAttribute("open"),b.$$(".chap-row.done").length],[true,1],"4.7.45: end of a chapter: back to the chapters, ticked");
+ b.w.Element.prototype.getBoundingClientRect=rectOrig;
+ b.$("#introChapClose").click();
  eq([dlg.hasAttribute("open")],[false],"closed: not shown again");
  const card=b.$("#startCard");
  eq([!!card,card?card.querySelectorAll("li").length>=3:false,card?!!card.querySelector("[data-start=replay]"):false],[true,true,true],"4.9: 'To get started' card on the home page");}
@@ -125,7 +137,7 @@ eq(b.w.location.hash,"#leave/calendar","ArrowRight wraps to the next tab");
 eq(b.$('meta[name="theme-color"]').content,"#111D2D","4.0: navy as theme colour");
 eq([!!b.$(".side-company img[src='images/logo.png']"),b.$(".side-company img").getAttribute("alt")],[true,"Auxiliar Conservera"],"4.0: original Auxiliar Conservera logo in the menu");
 // leave: calendar + new request + detail
-go(b,"#leave");eq(!!b.$(".calendar"),true,"collective calendar (month)");
+go(b,"#leave");eq(!!b.$(".week-grid"),true,"4.7.43: the leave calendar opens on the week view");b.$('[data-view="month"]').click();eq(!!b.$(".calendar"),true,"collective calendar (month)");
 b.$("#lvNew").click();eq(b.$("#sheet").hasAttribute("open"),true,"new request sheet");
 b.$("#nrType").value="paid_leave";b.$("#nrStart").value="2026-12-21";b.$("#nrEnd").value="2026-12-23";b.$("#nrStart").dispatchEvent(new b.w.Event("change"));
 eq(text(b,"#nrDays").includes("3 jour(s)"),true,"days preview");
@@ -171,14 +183,14 @@ eq(b.w.Store.settings().reportExport.format,"xlsx","4.4: export choices remember
 const oct=b.w.ReportsPage.data().rows.find(r=>r.label.startsWith("octobre"));eq(Math.round(oct.ot25*100)/100,4,"report: October 25 % = week 41 hours 40-43");
 // settings
 go(b,"#settings");eq(b.$$('[data-tabs="settings"] [data-tab]').map(x=>x.dataset.tab),["account","data","library"],"4.7: technician settings groups");
-eq(b.$$('[data-tabs="settingsSub"] [data-tab]').map(x=>x.dataset.tab),["profile","workspace","preferences"],"4.7: sub-tabs of My account");
+eq([b.$$('[data-tabs="settingsSub"] [data-tab]').length,b.$$(".ac-chip").map(x=>x.dataset.go)],[0,["profile","security","workspace","preferences"]],"4.7.44: My account is one page with four markers, no sub-tabs");
 b.$('[data-tabs="settings"] [data-tab="library"]').click();eq([b.$$('[data-tabs="settingsSub"] [data-tab]').length,b.$$("#libList .lib-row").map(x=>x.dataset.row)],[0,["rules","family","guide","timesheet","report","leave","backup"]],"4.7.16: library lists only real documents for a technician");
 go(b,"#settings/library");eq(!!b.$("#libAside .lib-prev-body"),true,"4.7.17: wide screen shows the preview panel");capture(b);b.$('[data-row="rules"]').click();b.$('#libAside [data-act="download"]').click();eq(files[0]&&files[0].c.includes("39 h"),true,"reference document");eq(files[0].c.includes("brand-head")&&files[0].c.includes("data:image/png;base64"),true,"4.7.13: reference document carries the company header and logo");
 b.$('[data-row="family"]').click();{const tr=b.$$("#libAside table tbody tr");eq([tr.length,b.$$("#libAside table thead th").map(x=>x.textContent)],[14,["Motif","Nombre de jours","Exception (le cas échéant)","Article de référence"]],"4.7.12: special-leave preview: 14 rows, 4 columns");}
 eq(!!b.$("[data-land]").checked,true,"4.7.12: landscape ticked");b.$("[data-land]").checked=false;b.$("[data-land]").dispatchEvent(new b.w.Event("change"));capture(b);b.$('#libAside [data-act="download"]').click();eq(files[0].c.includes("portrait")&&files[0].c.includes("Code du travail L3142‑4, 2°"),true,"4.7.12: download follows the landscape box");
 b.$("[data-land]").checked=true;b.$("[data-land]").dispatchEvent(new b.w.Event("change"));capture(b);b.$('#libAside [data-act="download"]').click();eq(files[0].c.includes("A4 landscape"),true,"4.7.12: landscape download");eq(files[0].c.includes("brand-head")&&files[0].c.includes("data:image/png;base64")&&files[0].c.includes("Auxiliar Conservera"),true,"4.7.13: special-leave document carries the company header and logo");
 b.$('[data-row="guide"]').click();eq([!!b.$("#libAside .guide"),b.$$("#libAside [data-act]").length],[true,0],"4.5: reading guide shown in the preview panel (no download of its own)");capture(b);b.$('[data-row="rules"]').click();b.$('#libAside [data-act="download"]').click();eq(files[0].c.includes("class=\"guide\""),true,"4.5: reading guide in the downloaded document");
-b.$("#libSearch").value="sauvegarde";b.$("#libSearch").dispatchEvent(new b.w.Event("input"));eq(b.$$("#libList .lib-row").map(x=>x.dataset.row),["backup"],"4.7.16: library search");b.$("#libSearch").value="";b.$("#libSearch").dispatchEvent(new b.w.Event("input"));b.$('[data-fam="leave"]').click();eq(b.$$("#libList .lib-row").map(x=>x.dataset.row),["leave"],"4.7.16: library family filter");b.$('[data-fam=""]').click();b.$('[data-row="report"]').click();b.$('#libAside [data-act="go"]').click();eq(b.w.location.hash,"#reports","4.7.16: row opens the existing screen");
+b.$("#libSearch").value="sauvegarde";b.$("#libSearch").dispatchEvent(new b.w.Event("input"));eq(b.$$("#libList .lib-row").map(x=>x.dataset.row),["backup"],"4.7.16: library search");b.$("#libSearch").value="";b.$("#libSearch").dispatchEvent(new b.w.Event("input"));b.$('[data-fam="leave"]').click();eq(b.$$("#libList .lib-row").map(x=>x.dataset.row),["leave"],"4.7.16: library family filter");b.$('[data-fam=""]').click();eq([b.$$("#libList .lib-row")[0].classList.contains("sel"),b.$$("#libList .lib-row.sel").length],[true,1],"4.7.46: back on 'All', the first document shown is the selected one");b.$('[data-row="report"]').click();b.$('#libAside [data-act="go"]').click();eq(b.w.location.hash,"#reports","4.7.16: row opens the existing screen");
 /* 4.7.17: phone (narrow screen): list only, tap = action sheet, Show = full-screen reader with fixed Download / Print */
 b.w.matchMedia=q=>({matches:/max-width/.test(q),addEventListener(){},removeEventListener(){}});go(b,"#settings/profile");go(b,"#settings/library");eq([!!b.$("#libAside .lib-prev-body"),b.$("#libAside")&&b.$("#libAside").hidden],[false,true],"4.7.17: phone shows no preview panel");
 b.$('[data-row="family"]').click();eq([!!b.$("#sheet [data-act='show']"),!!b.$("#sheet [data-land]"),b.$$("#sheet [data-act='download'],#sheet [data-act='print']").length],[true,true,2],"4.7.17: tap on a row opens the action sheet");
@@ -202,7 +214,7 @@ b.w.fetch=async()=>({ok:true,json:async()=>({version:b.w.eval("SettingsPage.APP_
 b.w.fetch=async()=>{throw new Error("offline")};eq(await b.w.eval("App.checkUpdate()"),null,"4.7.21: offline, no message");
 eq([b.$(".brand").getAttribute("href"),b.$(".topbar-home").getAttribute("href")],["#dashboard","#dashboard"],"4.7.22: both logos lead to the home page");
 {const css=require("fs").readFileSync(require("path").join(__dirname,"..","css","style.css"),"utf8");eq([css.includes("th.num { white-space: nowrap; }"),css.includes(".person > div { min-width: 0"),css.includes(".hero-info::after")],[true,true,true],"4.7.23: phone audit fixes present in the stylesheet");}
-{const h=b.w.location.hash;b.w.eval("SettingsPage.setTab('backup')");b.w.location.hash="#settings";await new Promise(r=>setTimeout(r,50));const cb=b.$("#stUpdAuto");eq([!!b.$("#stUpdCheck"),!!cb],[true,true],"4.7.22: Data tab has the update check and the automatic box");b.w.eval("SettingsPage.setTab('profile')");b.w.location.hash=h;await new Promise(r=>setTimeout(r,50));}
+{const h=b.w.location.hash;b.w.eval("SettingsPage.setTab('profile')");b.w.location.hash="#settings";await new Promise(r=>setTimeout(r,50));const cb=b.$("#stUpdAuto");eq([!!b.$("#stUpdCheck"),!!cb,!!b.$("#ac-preferences #stUpd")],[true,true,true],"4.7.44: the update check and the automatic box are in Preferences (My account)");b.w.eval("SettingsPage.setTab('backup')");b.w.location.hash="#settings";await new Promise(r=>setTimeout(r,50));eq(!!b.$("#stUpd"),false,"4.7.44: no update card left in the Data tab");b.w.eval("SettingsPage.setTab('profile')");b.w.location.hash=h;await new Promise(r=>setTimeout(r,50));}
 b.w.fetch=async()=>({ok:true,json:async()=>({version:"9.9.9"})});b.w.localStorage.removeItem("mtkUpdLater");b.w.eval("App.offerUpdate('9.9.9');App.offerUpdate('9.9.9')");
 eq([b.$$("#updateModal").length,!!b.$("#updateModal [data-upd=go]"),!!b.$("#updateModal [data-upd=later]"),b.$("#updateModal b").textContent.includes("9.9.9")],[1,true,true,true],"4.7.25: one centred window, with Later and Update, naming the version");
 b.$("#updateModal [data-upd=later]").click();eq([!!b.$("#updateModal"),!!b.w.localStorage.getItem("mtkUpdLater")],[false,true],"4.7.25: Later closes the window and remembers it");
@@ -228,10 +240,19 @@ eq(b.errors,[],"no JS error (technician)");
 {const A=b.w.eval("App");b.w.Store.updateSettings({navOrder:["reports","clock","dashboard","leave","settings"],navHidden:["leave","dashboard"]});A.buildNav();
  eq(nav(b),["Mes heures","Pointer","Accueil","Paramètres"],"menu in the chosen order, hidden tab removed, dashboard kept");
  go(b,"#leave");eq(shown(b),["page-leave"],"a hidden tab stays reachable by its links");go(b,"#team/people");eq(shown(b).includes("page-team"),false,"…and a page without the right stays refused");
- go(b,"#settings");go(b,"#settings/workspace");eq([!!b.$("#stTheme"),!!b.$("#stSide"),b.$$("#stTabs li").length],[true,true,5],"my workspace: theme, menu side, tab list");
- b.$("#stSide").value="right";b.$("#stSide").dispatchEvent(new b.w.Event("change"));eq(b.doc.body.classList.contains("menu-right"),true,"menu on the right");
- b.$("#stTabsReset").click();eq(nav(b),["Accueil","Pointer","Congés","Mes heures","Paramètres"],"default order restored");
- b.$("#stSide").value="left";b.$("#stSide").dispatchEvent(new b.w.Event("change"));go(b,"#dashboard");}
+ go(b,"#settings");go(b,"#settings/workspace");eq([!!b.$('[data-tabs="stTheme"]'),!!b.$('[data-tabs="stSide"]'),b.$$("#stTabs li").length,b.$$("#stTabs .sw").length,!!b.$(".pv"),b.$("#wsApply").disabled],[true,true,5,3,true,true],"4.7.46 my workspace: preview, theme, menu side, 5 tab chips (3 with a switch), Apply disabled while nothing changed");
+ {let scrolled="";const so=b.w.Element.prototype.scrollIntoView;b.w.Element.prototype.scrollIntoView=function(){scrolled=this.id;};
+  go(b,"#settings");go(b,"#settings/security");eq([!!b.$("#pfAccess"),scrolled,!!b.$("#pfSignOut")],[true,"ac-security",false],"4.7.46: direct link #settings/security opens My account on the Security marker (one card, no sign-out button)");
+  if(so)b.w.Element.prototype.scrollIntoView=so;else delete b.w.Element.prototype.scrollIntoView;go(b,"#settings");go(b,"#settings/workspace");}
+ b.$('[data-tabs="stSide"] [data-tab="right"]').click();eq([b.doc.body.classList.contains("menu-right"),b.$(".pv").classList.contains("right"),b.$("#wsApply").disabled,b.$("#wsState").className.includes("dirty")],[false,true,false,true],"menu on the right: shown on the preview only, the app does not move before Apply");
+ b.$('[data-tabs="stTheme"] [data-tab="dark"]').click();eq([b.w.Store.settings().theme,b.$(".pv").classList.contains("dark")],["auto",true],"theme dark: preview only");
+ {const c=b.$('#stTabs li[data-tab-key="clock"] [data-tab-show]');c.checked=false;c.dispatchEvent(new b.w.Event("change"));
+  eq([nav(b).includes("Pointer"),b.$(".pv-menu").textContent.includes("Pointer"),b.$('#stTabs li[data-tab-key="clock"]').classList.contains("off")],[true,false,true],"hiding a tab: preview and chip only, the menu is unchanged before Apply");}
+ b.$("#wsApply").click();eq([b.doc.body.classList.contains("menu-right"),b.w.Store.settings().theme,b.w.Store.settings().menuSide,nav(b).includes("Pointer"),b.$("#wsApply").disabled],[true,"dark","right",false,true],"Apply: the app follows (menu, theme, tabs)");
+ b.$("#stResetAll").click();eq([b.w.Store.settings().theme,b.$("#wsApply").disabled],["dark",false],"restore my original layout: a draft too, nothing applied yet");
+ b.$("#wsApply").click();eq([nav(b),b.w.Store.settings().theme,b.doc.body.classList.contains("menu-right")],[["Accueil","Pointer","Congés","Mes heures","Paramètres"],"auto",false],"Apply after restoring: default order, theme and menu back");
+ b.$('[data-tabs="stSide"] [data-tab="right"]').click();b.$("#wsCancel").click();eq([b.$(".pv").classList.contains("right"),b.$("#wsApply").disabled],[false,true],"Cancel: the draft is dropped");
+ go(b,"#dashboard");}
 /* 3.2: my workspace — dashboard blocks and widgets per person, display only */
 {const S=b.w.Store,ids=()=>b.$$("#page-dashboard .dash-item").map(x=>x.dataset.block);
  const before=JSON.stringify([S.entries(),S.requests(),b.w.eval("Leave").balance(),S.org()]);
@@ -243,19 +264,20 @@ eq(b.errors,[],"no JS error (technician)");
  b.w.eval("UI").applyTheme("light");b.$("#themeButton").click();eq([b.doc.documentElement.dataset.theme,b.w.Store.settings().theme,b.$("#themeButton").textContent],["dark","dark","Mode clair"],"4.4.1: user menu switches to dark");
  b.$("#themeButton").click();eq([b.doc.documentElement.dataset.theme,b.w.Store.settings().theme],["light","light"],"4.4.1: and back to light");
  go(b,"#settings");go(b,"#settings/workspace");
- eq(b.$$("#stBlocks li").map(x=>x.dataset.block),ids(),"workspace lists the blocks of the dashboard");
- eq(b.$$("#stBlocks li .badge").filter(x=>x.textContent==="Widget").length,3,"the 3 tiles are widgets");
- const li=k=>b.$('#stBlocks li[data-block="'+k+'"]');
- li("kpiPair").querySelector("[data-block-show]").checked=false;li("kpiPair").querySelector("[data-block-show]").dispatchEvent(new b.w.Event("change"));
- const sz=li("monthRecap").querySelector("[data-block-size]");sz.value="12";sz.dispatchEvent(new b.w.Event("change"));
+ eq([!!b.$("#stBlocks"),!!b.$("#stDashEdit")],[false,true],"4.7.46: no block list in the settings; the dashboard is arranged on the dashboard itself");
+ go(b,"#dashboard");b.$("#dbLayout").click();
+ const tool=(k,sel)=>b.$('[data-block="'+k+'"] '+sel);
+ tool("kpiPair","[data-toggle]").click();
+ for(let i=0;i<5&&b.$('[data-block="monthRecap"]').dataset.size!=="12";i++)tool("monthRecap",'[data-size-step="1"]').click();
  // keyboard: "activity" handle, arrow up four times (4.4: calendar, 4.5: year before it)
- for(let i=0;i<4;i++){const h=b.$('#stBlocks [data-drag-id="activity"]');h.dispatchEvent(new b.w.KeyboardEvent("keydown",{key:"ArrowUp",bubbles:true}));}
- eq(b.$$("#stBlocks li").map(x=>x.dataset.block).slice(-5),["activity","lastWeek","monthRecap","calendar","year"],"keyboard moves a block in the list");
+ for(let i=0;i<4;i++){const h=b.$('[data-block="activity"] [data-drag]');h.dispatchEvent(new b.w.KeyboardEvent("keydown",{key:"ArrowUp",bubbles:true}));}
+ eq(ids().slice(-5),["activity","lastWeek","monthRecap","calendar","year"],"keyboard moves a block on the dashboard");
  // pointer drag: "myRequests" dropped on "status" (elementFromPoint stubbed: jsdom has no layout)
- {const h=b.$('#stBlocks [data-drag-id="myRequests"]'),target=li("status");b.doc.elementFromPoint=()=>target;
+ {const h=b.$('[data-block="myRequests"] [data-drag]'),target=b.$('[data-block="status"]');b.doc.elementFromPoint=()=>target;
   h.dispatchEvent(new b.w.MouseEvent("pointerdown",{bubbles:true,button:0}));h.dispatchEvent(new b.w.MouseEvent("pointermove",{bubbles:true,clientX:5,clientY:300}));
   h.dispatchEvent(new b.w.MouseEvent("pointerup",{bubbles:true}));}
- eq(b.$$("#stBlocks li").map(x=>x.dataset.block)[0],"myRequests","drag and drop with the pointer");
+ eq(ids()[0],"myRequests","drag and drop with the pointer");
+ b.$("#dbLayout").click();
  const L=S.settings().dashLayout.me;
  eq([L.hidden,L.sizes,L.order[0],L.order.indexOf("activity")<L.order.indexOf("lastWeek")],[["kpiPair"],{monthRecap:12},"myRequests",true],"saved in the person's settings");
  go(b,"#dashboard");eq([ids()[0],ids().includes("kpiPair"),b.$('[data-block="monthRecap"]').dataset.size],["myRequests",false,"12"],"dashboard follows: order, hidden widget, width");
@@ -278,16 +300,21 @@ eq(!!b.$("#sheet .intro"),false,"presentation not shown at the next sign-in");
 eq([b.$$("#page-dashboard .dash-item").some(x=>x.dataset.block==="kpiPair"),b.$('[data-block="monthRecap"]').dataset.size],[false,"12"],"arrangement found again after sign-in");
 // reset of the whole presentation
 {const S=b.w.Store;S.updateSettings({menuSide:"right",theme:"dark",navHidden:["leave"]});b.w.eval("App").applyDisplay();
- go(b,"#settings");go(b,"#settings/workspace");b.$("#stResetAll").click();
+ go(b,"#settings");go(b,"#settings/workspace");b.$("#stResetAll").click();b.$("#wsApply").click();
  const s=S.settings();eq([s.menuSide,s.theme,s.navHidden,s.dashLayout,b.doc.body.classList.contains("menu-right")],["left","auto",[],{},false],"reset of my presentation");
  S.updateSettings({dashLayout:{me:{hidden:["kpiPair"]}}});go(b,"#dashboard");}
 /* 3.3: quick sign-in — PIN chosen in Profile, PIN screen at sign-in, password always possible */
 {go(b,"#settings/profile");await sleep(30);const q=x=>b.$(x);
- eq([!!q("#pfQuick h2"),!!q("#pfBioOn"),text(b,"#pfQuick").includes("Indisponible ici")],[true,false,true],"quick sign-in card; no fingerprint without https and a reader");
- q("#pfQuickPassword").value="123456";q("#pfPin").value="1111";q("#pfPinConfirm").value="1111";q("#pfPinSave").click();await sleep(40);
+ eq([q('[data-tabs="pfAccess"]').textContent,b.$$("#pfAccess #pfCurrent").length,!!q("#pfSignOut")],["Mot de passeCode PINEmpreinte / visage",1,false],"4.7.46: one card, one current-password field, three selector tabs, no sign-out button");
+ q('[data-tabs="pfAccess"] [data-tab="bio"]').click();
+ eq([!!q("#pfAccess h2"),!!q("#pfBioOn"),text(b,"#pfAccess").includes("Indisponible ici")],[true,false,true],"quick sign-in card; no fingerprint without https and a reader");
+ q('[data-tabs="pfAccess"] [data-tab="password"]').click();q("#pfCurrent").value="wrong";q("#pfNew").value="Abcdef1x";q("#pfConfirm").value="Abcdef1x";q("#pfChange").click();await sleep(60);
+ eq(q("#pfQuickMsg").className,"error","password tab: a wrong current password is refused");
+ q('[data-tabs="pfAccess"] [data-tab="pin"]').click();
+ q("#pfCurrent").value="123456";q("#pfPin").value="1111";q("#pfPinConfirm").value="1111";q("#pfPinSave").click();await sleep(40);
  eq(text(b,"#pfQuickMsg").includes("trop simple"),true,"simple PIN refused");
- q("#pfQuickPassword").value="123456";q("#pfPin").value="2580";q("#pfPinConfirm").value="2580";q("#pfPinSave").click();await sleep(60);
- eq(text(b,"#pfQuickMsg"),"Code PIN enregistré sur cet appareil.","PIN saved");
+ q("#pfCurrent").value="123456";q("#pfPin").value="2580";q("#pfPinConfirm").value="2580";q("#pfPinSave").click();await sleep(60);
+ eq([text(b,"#pfQuickMsg"),q('[data-tab="pin"]').classList.contains("is-on"),q('[data-tab="pin"]').classList.contains("active")],["Code PIN enregistré sur cet appareil.",true,true],"PIN saved: green dot, the PIN tab stays open");
  b=build("fr-FR",storageOf(b.w));await sleep(50);expose(b.w);
  b.$$("[data-user]").find(x=>x.textContent.includes("Alexandre")).click();await sleep(10);
  eq([!!b.$("#lgPin"),!!b.$("#lgUsePassword"),!!b.$("#lgBio")],[true,true,false],"PIN screen first, password link");
@@ -346,7 +373,7 @@ b.$('[data-tabs="status"] [data-tab="decide"]').click();b.$("#lvReqTable tr[data
 eq(!!b.$("#dcBypass"),false,"no justification to give: no opinion step (3.0)");
 b.$('#sheet [data-decide="approved"]').click();await sleep(10);
 eq(b.w.Store.allRequests().filter(r=>r.status==="approved"&&r.startDate==="2026-12-21").length,1,"approved by the director");
-go(b,"#leave/calendar");
+go(b,"#leave/calendar");if(b.$('[data-view="month"]')&&!b.$(".calendar"))b.$('[data-view="month"]').click();
 const pick=(sel,v)=>{b.$(sel).value=v;b.$(sel).dispatchEvent(new b.w.Event("change"));};
 // admin creates a request for Damien, then approves it from the detail sheet
 b.$("#lvNew").click();const damien=b.w.Store.users().find(u=>u.name==="Damien Morvan").id;
@@ -446,7 +473,7 @@ go(b,"#reports");eq(b.$('#rpWho [data-who="all"]').getAttribute("aria-pressed"),
 // settings admin
 go(b,"#settings");eq(b.$$('[data-tabs="settings"] [data-tab]').map(x=>x.dataset.tab),["account","company","data","library"],"4.7: director settings groups");
 {const subs=[];for(const g of ["account","company","data","library"]){b.$('[data-tabs="settings"] [data-tab="'+g+'"]').click();subs.push(...b.$$('[data-tabs="settingsSub"] [data-tab]').map(x=>x.dataset.tab));}
- eq(subs,["profile","workspace","preferences","rules","clients","sections","access","backup","audit"],"director settings sub-tabs (by permission)");}
+ eq(subs,["rules","clients","sections","access","backup","audit"],"director settings sub-tabs (by permission; My account is one page)");}
 go(b,"#settings/rules");eq([b.$("#stZone").classList.contains("read-only"),b.$("#stZone [data-key]").disabled,!!b.$("#cfEdit")],[false,true,true],"4.1.7: rules locked until Edit (director may edit)");
 /* the quality manager changes the rule from the screen: Edit → change → Validate (nothing saved before) */
 b.w.Store.setCurrentUser(yannId);go(b,"#dashboard");go(b,"#settings");go(b,"#settings/profile");go(b,"#settings/rules");
@@ -501,7 +528,8 @@ eq(b.errors,[],"no JS error (admin)");
   eq(text(e,"#page-dashboard").includes("Damien Morvan"),false,"a disabled account is not shown");
   W.Store.setCurrentUser("");W.Store.updateUser(dm,{accountStatus:"active"});W.Store.setCurrentUser(me);}
  /* 3.0: the team lead decides (first decision final), sees the balances of HIS technicians, requests nothing for himself */
- go(e,"#leave");eq(e.$$('[data-tabs="leave"] [data-tab]').map(x=>x.dataset.tab),["calendar","mine","balances"],"team lead: calendar, own absences declared (4.7.29), team balances; the queue is in To validate (4.7)");
+ go(e,"#leave");eq(e.$$('[data-tabs="leave"] [data-tab]').map(x=>x.dataset.tab),["calendar","balances"],"team lead: calendar and team balances (4.7.42: own balances only when granted); the queue is in To validate (4.7)");
+ eq(!!e.$("#lvAway"),true,"4.7.42: team lead: quick access \"Je pars en congé\"");
  eq(!!e.$("#lvNew"),true,"4.7.29: team lead: '+' to declare his own absence");
 {e.$("#lvNew").click();const ld=e.w.Store.currentUserId();e.$("#nrType").value="other";e.$("#nrStart").value="2026-12-14";e.$("#nrStart").dispatchEvent(new e.w.Event("change",{bubbles:true}));e.$("#nrEnd").value="2026-12-15";e.$("#nrEnd").dispatchEvent(new e.w.Event("change",{bubbles:true}));const c=e.$("#nrComment");if(c)c.value="Déplacement";e.$("#nrSend").click();
  const mine=e.w.Store.allRequests().filter(x=>x.userId===ld&&x.startDate==="2026-12-14");eq([mine.length,mine[0]&&mine[0].status,mine[0]&&mine[0].declared===true],[1,"approved",true],"4.7.29: a manager's own absence is declared, approved at once, no circuit");}

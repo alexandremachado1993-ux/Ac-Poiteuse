@@ -159,7 +159,7 @@ const Store = (() => {
     /* 4 hierarchical roles (06/11/2026); the old "admin" is converted by migrateTo5 */
     const ROLES = ["technician", "team_lead", "quality", "director", "it_admin"];
     const DEFAULT_USER = { id: "", name: "", jobTitle: "", hireDate: "", entity: "france", role: "technician", language: "", pinHash: "",
-        accountStatus: "active", sectionIds: [], allSections: false, clockRequired: false, awayFrom: "", awayTo: "",
+        accountStatus: "active", sectionIds: [], allSections: false, clockRequired: false, awayFrom: "", awayTo: "", awayRequestId: "",
         email: "", phone: "", unlockAskedAt: "",
         leaveDate: "", contracts: [] };   /* 4.5: leaving date; contracts [{ from, weeklyHours, normalHours, workDays }] (hours.js: annual target) */   /* 4.3: contact for the future e-mail / SMS codes; pending unlock request */
 
@@ -1557,6 +1557,41 @@ const Store = (() => {
         return true;
     }
 
+    /* 4.7.42: "I am going on leave" — one declaration: the absence in the calendar (type "other", declared, no circuit),
+       the replacement dates, and a notice to the people who decide in his place. opts: { calendar, replace, comment }.
+       Re-declaring replaces the previous one. Returns the saved absence or true/"forbidden"/"badDates". */
+    function dropAwayRequest(x) {
+        if (!x.awayRequestId) return;
+        const dp = d().perUser[x.id];
+        if (dp) dp.requests = (dp.requests || []).filter(r => r.id !== x.awayRequestId);
+        x.awayRequestId = "";
+    }
+    function declareAway(from, to, opts) {
+        opts = opts || {};
+        const x = d().users.find(y => y.id === current);
+        if (!x || !allowed("leave.self.declare")) return "forbidden";
+        if (!(from && to && from <= to)) return "badDates";
+        dropAwayRequest(x);
+        if (opts.calendar !== false) {
+            const r = addRequest({ type: "other", startDate: from, endDate: to, comment: String(opts.comment || "").trim() || "—" });
+            if (!r) return "forbidden";
+            x.awayRequestId = r.id;
+        }
+        const replace = opts.replace !== false;
+        setAway(replace ? from : "", replace ? to : "");
+        if (replace) notifyUsers(decidersOf(current), "away.declared", { name: x.name, from: Utils.dateDmy(from), to: Utils.dateDmy(to) }, "#leave");
+        save(); notify();
+        return true;
+    }
+    function clearAway() {
+        const x = d().users.find(y => y.id === current);
+        if (!x) return false;
+        dropAwayRequest(x);
+        setAway("", "");
+        save(); notify();
+        return true;
+    }
+
     /* 3.0: a person asks the managers to delete his account (the account is never
        deleted here: a manager disables it — history kept — and handles the request) */
     /* ---------------- Forgotten password (4.3) ----------------
@@ -2529,7 +2564,7 @@ const Store = (() => {
         dayBlock, correctDay, requestCorrection, correctionRequests, closeCorrection,
         REQUEST_STATUSES, isOpenRequest, leadsOf, updateDraft, submitRequest, reviewRequest, cancelRequest,
         canDecideLeave, noticeOf, requestCancellation, decideCancellation, requestCarryOver, carryOver, leaveMovements, paidTotals, payments, addPayment, removePayment, correctPayment, hourlyRates, rateOn, setRates, setHourlyRate, documents, addDocument, documentData, removeDocument, DOC_MAX,
-        isAway, setAway, requestUnlock, checkUnlockOverdue, unlockOverdue, proposeHours, decideProposal, canDecideProposal, requestDeletion, askPasswordUnlock, clearPasswordUnlock, resetPassword, passwordResetters, requests, addRequest, addApprovedRequest, allRequests, decideRequest, deleteRequest, absencesOn,
+        isAway, setAway, declareAway, clearAway, requestUnlock, checkUnlockOverdue, unlockOverdue, proposeHours, decideProposal, canDecideProposal, requestDeletion, askPasswordUnlock, clearPasswordUnlock, resetPassword, passwordResetters, requests, addRequest, addApprovedRequest, allRequests, decideRequest, deleteRequest, absencesOn,
         exportJson, importJson, lastPersonalRestore, REQUEST_TYPES, LEGACY_SETTINGS_KEYS,
         lastFullBackup
     };
