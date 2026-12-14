@@ -3,6 +3,22 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.55 - Sign-in date, timesheet export, day detail, partial recovery
+
+- Timesheet export (HTML file, PDF and printout share `Exports.documentHtml`; Excel and CSV unchanged). Layout "A + D" validated on mock-up: one title and the **state of the week** (existing status + validator name), identity block (employee / week / period), synthesis in two cards (hours of the week, goal and result) with an optional "premiums and counters" card, recap per day with a **Pauses** column and a **Total** row, detail **grouped by day** with the day total and a "Total travaillé" row, empty columns (Client, Line, Note, Origin) hidden and announced in a note. No signature box.
+- Line durations are taken between the displayed times (13:15 → 13:56 = 0 h 41, no more 0 h 40 from a hundredths-of-hour rounding), so the lines add up to the day total; the official synthesis is unchanged and a note appears only if the two ever differ.
+- A completed week shows "Écart" (+/−) instead of "restant à effectuer"; "Heures faites" only appears when leave / holiday / time-off credits exist (no more duplicate of "Heures travaillées").
+- Holiday and approved-absence weekdays are listed in the recap. Month mode: "Synthèse du mois" table (gap counted for completed weeks only), then one block per week with its own status; empty weeks collapse to one line; a week across two months lists only the days of the month (note). Phone: tables fit 380 px.
+- New test `tests/export-doc-4-7-55.js`.
+- **Fix, week total with a partial recovery.** `Hours.weekCredits` credited a full day (7 h 48) for any approved `time_off`, ignoring `request.hours`, while the balance code (`timeOffTaken`) used the hours. A register recovery of 0.1 h (six minutes) therefore showed "Heures faites 49 h 46" instead of 41 h 58 + 0 h 06. Now a day whose credited absences are all `time_off` with hours credits those hours (capped at one day or half day); requests without hours still credit the whole day. Found by comparing the managers' register with the week window.
+- Week window (validation and technician review): a line "Dont X crédités sans pointage (férié, congé, récupération)" explains why the total is higher than the sum of the days (`creditLine`, 4 `week.credit.*` keys).
+- Fix, À valider > Congés (and any leave table): under about 1100 px the table scrolled sideways and hid the "Décider" button. The action column is now sticky on the right (`.req-act`).
+- Help text `expl.p.timeOff` and `pd.weeks.s2` completed in 4 languages. New test `tests/partial-recovery-4-7-55.js`.
+- Week validation window (managers) and week review before sending (technician): each day with entries **unfolds its lines** on a click or from the keyboard (time range, activity with the colour of the clock screen, **client**, line and note, duration, paid / unpaid, day total); "Tout déplier / Tout replier" for the whole week. Nothing unfolds by default; days without entries stay plain. Phone: the "Début → fin" and bar columns are hidden so the table fits, and the line shows its time above. Contrast checked (WCAG): activity dots >= 3:1 on white and on the open row, pills 6.1 to 6.5:1, small texts raised to 6.1:1 (the shared `--muted` is 4.3:1 on white and 4.0:1 on the open row, left unchanged elsewhere). Help texts updated (document by profile, guide). New test `tests/week-day-detail-4-7-55.js`.
+
+- Sign-in screen: the long date is no longer title-cased ("Jeudi 10 Décembre 2026" became "Jeudi 10 décembre 2026"); only the first letter is capitalised, in the 4 languages. The other `capitalize` rules (compact week header, mini-calendar month and day heads) are short labels and are left as they are.
+- No change to the update mechanism: its first full check on a phone is the update after 4.7.54 (see MANUAL_TESTS section X).
+
 ## 4.7.54 - One tab scale, profile in one card, rules buttons in the sub-tabs row
 
 - One tab scale for the whole app: level 1 = grey track, level 2 = text with a coloured line (sub-tabs and the markers of My account), level 3 = compact track (Week/Month/Year). Same 13 px text and the same 8 px gap under every row. Height: 30 px computer, 32 px tablet, 34 px touch tablet, phone 34 to 40 px following the screen width (so it follows the phone model). Dialog selectors (password / PIN / fingerprint, theme, menu side) use the same scale.

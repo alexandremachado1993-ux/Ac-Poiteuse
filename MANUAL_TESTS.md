@@ -306,3 +306,26 @@ interface (language selector on the sign-in screen).
 7. Settings > My account > Profile: ONE card (name, hire date, language / e-mail, mobile phone); saving still works; hire date only for those who manage employees.
 8. Yann declares leave crossing Jeremie's, "Save" WITHOUT relay: Jeremie finds "... handed over no relay: from ... to ..., no manager will be present." in his notifications. With a relay, no such message.
 
+## AA. Timesheet export (4.7.55)
+
+1. Pointer plusieurs jours (trajet, pause, repas, réunion, travail), puis Mes heures / Feuille de temps → Semaine → Exporter (HTML, PDF, Imprimer). Vérifier : un seul titre, l'état de la semaine, le bloc salarié / semaine / période, pas de signature.
+2. Récapitulatif par jour : colonnes Pointé, Repas, Pauses, Journée (+ Nuit si besoin) et ligne Total. Détail groupé par jour avec « Journée x h xx » et « Total travaillé » : la somme des lignes = le total du jour, et Journée = Pointé − Repas − Pauses.
+3. Colonnes Client / Ligne / Note / Origine : absentes si vides, listées dans la note du bas ; présentes dès qu'une ligne a une valeur.
+4. Semaine terminée : « Écart » ±, sans « restant à effectuer » ; semaine en cours : décompte. « Heures faites » seulement avec un jour férié / congé crédité.
+5. Mode Mois : « Synthèse du mois », puis un bloc par semaine avec son état ; une semaine vide tient sur une ligne ; une semaine à cheval porte la note. Contrôler à 380 px (téléphone) : aucun défilement horizontal de page.
+6. Imprimer / PDF : les jours ne se coupent pas entre deux pages, les en-têtes de tableau se répètent.
+
+## AB. Detail of a day in the week window (4.7.55)
+
+1. Avec un compte technicien, pointer deux jours (dont un avec un client, une ligne et une note, et un repas ou une pause), puis « Envoyer la semaine » : toucher un jour déplie ses lignes ; « Tout déplier » puis « Tout replier » fonctionnent.
+2. Avec le chef d'équipe, À valider → Semaines → ouvrir la semaine : mêmes lignes, avec le client en étiquette, la ligne et la note en petit, « payé » ou « non payé » (repas et pause non payés).
+3. Les couleurs des pastilles sont celles de l'écran de pointage (Travail vert, Trajet bleu, Réunion violet, Formation rose, Pause orange, Repas marron). Total « Journée » = celui du tableau.
+4. Téléphone (390 px) : pas de défilement horizontal, l'horaire passe au-dessus de l'activité, les colonnes « Début → fin » et la barre sont masquées. Clavier : Tab puis Entrée sur le nom du jour déplie.
+5. Un jour sans pointage n'a ni flèche ni bouton. Une semaine vide n'affiche pas « Tout déplier ».
+
+## AC. Partial recovery and narrow leave tables (4.7.55)
+
+1. As a manager, import a register where one day has a recovery of 0.1 h. Open the week in À valider: "Heures faites" = hours worked + 0 h 06 (not + 7 h 48), and a line "Dont 0 h 06 crédités sans pointage (récupération 0 h 06)" appears under the table.
+2. Approve a one-day recovery without hours: the whole day (7 h 48) is credited, as before.
+3. À valider > Congés with a pending request, on a phone and a tablet: the "Décider" button stays visible on the right while the table scrolls.
+4. Check the leave balance of the same person: recoveries taken are unchanged (they already used the hours).

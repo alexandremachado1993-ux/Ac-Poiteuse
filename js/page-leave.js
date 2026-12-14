@@ -579,7 +579,7 @@ const LeavePage = (() => {
         if (!list.length) return '<p class="empty">' + E(t("leave.none")) + "</p>";
         return '<div class="scroll"><table class="table"><thead><tr>' + (withPerson ? "<th>" + E(t("admin.col.person")) + "</th>" : "") +
             "<th>" + E(t("leave.col.type")) + "</th><th>" + E(t("leave.col.from")) + "</th><th>" + E(t("leave.col.to")) + '</th><th class="num">' +
-            E(t("leave.col.days")) + "</th><th>" + E(t("leave.col.status")) + "</th><th></th></tr></thead><tbody>" +
+            E(t("leave.col.days")) + "</th><th>" + E(t("leave.col.status")) + '</th><th class="req-act"></th></tr></thead><tbody>' +
             list.map(r => '<tr class="clickable" data-open="' + E(r.userId + "|" + r.id) + '">' +
                 (withPerson ? '<td><span class="person">' + UI.avatar(r.userName, "small") + E(r.userName) + "</span></td>" : "") +
                 "<td>" + E(shownType(r) + halfLabel(r)) + (shownComment(r) ? "<br><small>" + E(shownComment(r)) + "</small>" : "") +
@@ -589,7 +589,7 @@ const LeavePage = (() => {
                 "<td>" + Utils.dateDmy(r.startDate) + "</td><td>" + Utils.dateDmy(r.endDate) + '</td><td class="num">' + workingDays(r) + "</td>" +
                 "<td>" + UI.badge(t(STATUS_KEYS[r.status]), UI.STATUS_KIND[r.status]) +
                 (r.decidedBy ? "<br><small>" + E(t("leave.decidedBy", { name: r.decidedBy })) + "</small>" : "") + "</td>" +
-                "<td>" + actions(r) + "</td></tr>").join("") + "</tbody></table></div>";
+                '<td class="req-act">' + actions(r) + "</td></tr>").join("") + "</tbody></table></div>";
     }
 
     /* "My requests": own balances and requests, drafts included. Importing approved

@@ -462,3 +462,15 @@ them would change the behaviour, the appearance or the compatibility with existi
 - Rows with actions on the right: `.tab-row.lv-row` (Leave: "I'm leaving", "+") and `.tab-row.act-row` with `.act-tools` and `.act-btn` (Team: import of the Excel register, "New employee"). On a phone the buttons become `--tab-h` squares and `.act-label` is hidden; the name stays in `title` and `aria-label`.
 - "My profile" and "Contact" are one full-width card (`.pf-wide`, `.grid-3`) in `page-profile.js`.
 - `Store.declareAway` (4.7.54): when the manager can approve leave, leaves with the replacement option, nobody else is there and no relay is handed over, the other managers get the notification `relay.none` (read on return).
+
+## Timesheet export layout (4.7.55)
+
+`Exports.documentHtml(p)` (js/exports.js) is the single source of the HTML file, the PDF and the printout; `xlsx`/`csv` are untouched. `dayModel` builds each day from `sheet.days[k].summary.pieces` (same split as the totals: cut at midnight or kept on the start day), durations = difference of the displayed HH:MM so lines add up; `weekBlock` renders one week (status from `ValidationPage.statusOf(Store.weekValidation(...))`, off days from `Holidays` / `Store.absencesOn`); month mode adds the month table on top and compact blocks. Optional columns (Client, Line, Note, Origin) are shown only if a value exists in the period. Texts: `export.*` keys (4 languages). Tests: `tests/export-doc-4-7-55.js`.
+
+## Week window: day detail (4.7.55)
+
+`weekTable` (js/page-weeks.js, shared by the manager window `openDetail` and the technician window `openSend`) renders, for each day with finished entries, a toggle button (`.wkd-toggle`, `aria-expanded`) and a hidden sub-row (`.wkd-sub`) built from `sheet.days[k].summary.pieces`: durations between the displayed HH:MM (same rule as the export), colour = `Segments.category(key).color` (the clock screen palette), client = `entry.clientName` (copy kept on the entry), paid = `Segments.isCounted`. `wireDays(dlg)` binds the row click and the "unfold all" link. CSS block `wkd-*` at the end of style.css; texts `week.day.*`. Test: `tests/week-day-detail-4-7-55.js`.
+
+## Credits without clocking and the week total (4.7.55)
+
+`Hours.weekCredits(year, week, sheet)` returns `holiday`, `leave`, `timeOff` (hours), `total`, `days`, and `partial` (list of `{iso, hours}`). A day with approved `time_off` requests that ALL carry `hours > 0` credits those hours, capped at `dayHours x share`; any other credited absence still credits `dayHours x share`. This matches `timeOffTaken`, which already used `r.hours` (register column, 4.9.1). `weekSummary.done = worked + credits.total`, so the register overtime counters (based on worked hours) are unchanged. `ValidationPage.creditLine(credits)` prints the explanation under the table of the week window. Leave tables (`requestsTable`) put the actions in a `.req-act` cell, sticky on the right inside `.scroll`.

@@ -120,7 +120,13 @@ const Hours = (() => {
             if (!abs.length) continue;
             if (worked > 0) out.workedDays += 1;   /* urgent call-out: the day stays credited (10/11/2026) */
             const share = abs.every(a => a.half === "am" || a.half === "pm") ? 0.5 : 1;   /* 3.0: half day */
-            if (abs.some(a => a.type === "paid_leave" || a.type === "family_event")) out.leave += o.dayHours * share; else out.timeOff += o.dayHours * share;
+            if (abs.some(a => a.type === "paid_leave" || a.type === "family_event")) out.leave += o.dayHours * share;
+            else {
+                /* 4.7.55: a recovery imported in hours (register column, 0.1 = six minutes) credits those hours, as timeOffTaken does */
+                const exact = abs.every(a => a.hours > 0) ? abs.reduce((n, a) => n + a.hours, 0) : 0;
+                out.timeOff += exact > 0 ? Math.min(exact, o.dayHours * share) : o.dayHours * share;
+                if (exact > 0) out.partial = (out.partial || []).concat({ iso, hours: Math.min(exact, o.dayHours * share) });
+            }
             out.days += share;
         }
         out.total = out.holiday + out.leave + out.timeOff;

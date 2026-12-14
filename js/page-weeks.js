@@ -71,6 +71,13 @@ const ValidationPage = (() => {
         return '<div class="vflow">' + html + "</div>";
     }
 
+    /* 4.7.55: the total includes days credited without clocking (holiday, leave, recovery): say it, so the days add up */
+    function creditLine(c) {
+        const parts = [["week.credit.holiday", c.holiday], ["week.credit.leave", c.leave], ["week.credit.off", c.timeOff]].filter(x => x[1] > 1 / 120)
+            .map(x => t(x[0], { h: Utils.hours(x[1]) }));
+        return parts.length ? '<p class="info wkd-credit">' + E(t("week.credit.line", { total: Utils.hours(c.total), parts: parts.join(", ") })) + "</p>" : "";
+    }
+
     /* Days of a week of a person: table rows with the activity bar */
     function weekTable(uid, year, week) {
         return Store.withUser(uid, () => {
@@ -82,11 +89,27 @@ const ValidationPage = (() => {
                     .map(c => '<span style="width:' + Math.min(100, b.byCategory[c.key] / 36000000 * 100).toFixed(1) + "%;background:" + c.color + '"></span>').join("");
                 const span = b.pieces.length ? Utils.clock(b.pieces[0].start) + " → " + Utils.clock(b.pieces[b.pieces.length - 1].end) : "—";
                 const hol = Holidays.name(Utils.utcDate(j.iso));
-                return "<tr><td><strong>" + E(Utils.dayName(j.iso)) + "</strong> " + Utils.dateDmy(j.iso).slice(0, 5) + (hol ? ' <span class="tag holiday">' + E(hol) + "</span>" : "") + "</td>" +
-                    '<td class="muted">' + E(span) + '</td><td><div class="mini-bar">' + bar + '</div></td><td class="num"><strong>' + (b.totalMs ? Utils.hm(b.totalMs) : "—") + "</strong></td></tr>";
+                /* 4.7.55: each day unfolds its lines (time, activity in the clock colours, client, line, note, duration, paid) */
+                const lines = b.pieces.filter(pc => pc.entry.end != null);
+                const minOf = ts => Math.floor(ts / 60000);
+                const dayName = "<strong>" + E(Utils.dayName(j.iso)) + "</strong> " + Utils.dateDmy(j.iso).slice(0, 5);
+                const head = lines.length
+                    ? '<button type="button" class="wkd-toggle" aria-expanded="false" aria-controls="wkd-' + k + '"><span class="wkd-chev" aria-hidden="true">▸</span>' + dayName + "</button>"
+                    : '<span class="wkd-chev" aria-hidden="true"></span>' + dayName;
+                const sub = !lines.length ? "" : '<tr class="wkd-sub" id="wkd-' + k + '" hidden><td colspan="4"><div class="wkd-lines">' + lines.map(pc => {
+                    const e = pc.entry, c = Segments.category(e.category), counted = Segments.isCounted(e.category, Store.settings());
+                    const more = [e.line, e.note].filter(Boolean).map(E).join(" · ");
+                    return '<div class="wkd-ln"><span class="wkd-t">' + Utils.clock(pc.start) + " – " + Utils.clock(pc.end) + '</span><span class="wkd-a"><b><span class="wkd-dot" style="background:' + c.color + '"></span>' +
+                        E(Segments.label(e.category)) + "</b>" + (e.clientName || more ? "<small>" + (e.clientName ? '<span class="wkd-client">' + E(e.clientName) + "</span>" : "") + (e.clientName && more ? " · " : "") + more + "</small>" : "") +
+                        '</span><span class="num">' + Utils.hm((minOf(pc.end) - minOf(pc.start)) * 60000) + '</span><span class="wkd-p"><span class="wkd-pill ' + (counted ? "ok" : "no") + '">' + E(t(counted ? "export.paid" : "export.unpaid")) + "</span></span></div>";
+                }).join("") + '<div class="wkd-sum"><span>' + E(t("sheet.col.dayTotal")) + "</span><span>" + Utils.hm(b.totalMs) + "</span></div></div></td></tr>";
+                return '<tr class="wkd-day">' + "<td>" + head + (hol ? ' <span class="tag holiday">' + E(hol) + "</span>" : "") + "</td>" +
+                    '<td class="muted wkd-hide-s">' + E(span) + '</td><td class="wkd-hide-s"><div class="mini-bar">' + bar + '</div></td><td class="num"><strong>' + (b.totalMs ? Utils.hm(b.totalMs) : "—") + "</strong></td></tr>" + sub;
             }).join("");
-            return { s, html: '<div class="scroll"><table class="table"><thead><tr><th>' + E(t("sheet.col.day")) + "</th><th>" + E(t("week.col.span")) + "</th><th>" +
+            return { s, html: '<p class="info wkd-hint">' + E(t("week.day.hint")) + ' <button type="button" class="wkd-all" data-all="0">' + E(t("week.day.expandAll")) + "</button></p>" +
+                '<div class="scroll"><table class="table wkd-table"><thead><tr><th>' + E(t("sheet.col.day")) + "</th><th class=\"wkd-hide-s\">" + E(t("week.col.span")) + "</th><th class=\"wkd-hide-s\">" +
                 E(t("sheet.col.detail")) + '</th><th class="num">' + E(t("sheet.col.dayTotal")) + "</th></tr></thead><tbody>" + rows + "</tbody></table></div>" +
+                creditLine(s.credits) +
                 '<div class="figures" style="margin-top:1rem">' +
                 "<div><span>" + E(t("sheet.done")) + "</span><strong>" + Utils.hours(s.done) + "</strong><small>" + E(t("week.goalOf", { goal: Utils.hours(s.goal) })) + "</small></div>" +
                 "<div><span>" + E(t("leave.l.ot25")) + "</span><strong>" + Hours.otHtml(s.overtime.h25, s.overtime.v25) + "</strong></div>" +
@@ -97,6 +120,22 @@ const ValidationPage = (() => {
                     Utils.hours(s.register.valued) + "</strong><small>" + E(t("week.valuedOf", { extra: Utils.hours(Math.max(0, s.register.extra)), goal: Utils.hours(s.register.goal) })) + "</small></div>" : "") +
                 "</div>" };
         });
+    }
+
+    /* 4.7.55: unfold / fold the lines of a day (row click or keyboard on the button) and "unfold all" */
+    function wireDays(dlg) {
+        const rows = [].slice.call(dlg.querySelectorAll(".wkd-day")).filter(tr => tr.querySelector(".wkd-toggle"));
+        const set = (tr, on) => {
+            tr.classList.toggle("open", on);
+            const sub = tr.nextElementSibling;
+            if (sub && sub.classList.contains("wkd-sub")) sub.hidden = !on;
+            tr.querySelector(".wkd-toggle").setAttribute("aria-expanded", on ? "true" : "false");
+        };
+        const all = dlg.querySelector(".wkd-all");
+        const label = on => { if (all) { all.dataset.all = on ? "1" : "0"; all.textContent = t(on ? "week.day.collapseAll" : "week.day.expandAll"); } };
+        if (!rows.length) { const h = dlg.querySelector(".wkd-hint"); if (h) h.hidden = true; return; }
+        rows.forEach(tr => tr.addEventListener("click", () => { set(tr, !tr.classList.contains("open")); label(rows.every(r => r.classList.contains("open"))); }));
+        if (all) all.addEventListener("click", () => { const on = all.dataset.all !== "1"; rows.forEach(tr => set(tr, on)); label(on); });
     }
 
     /* ---------- Technician: review and send ---------- */
@@ -113,6 +152,7 @@ const ValidationPage = (() => {
             '<div class="actions"><button type="button" class="button" data-close>' + E(t("common.cancel")) + '</button><span class="spacer"></span>' +
             (Permissions.can("timeclock.report_issue") ? '<a class="button" href="#clock/sheet" data-close>' + UI.icon("flag") + E(t("clock.reportLink")) + "</a>" : "") +
             '<button type="button" class="button primary" id="wsSend">' + UI.icon("send") + E(t("week.send")) + "</button></div>", dlg => {
+            wireDays(dlg);
             dlg.querySelector("#wsSend").addEventListener("click", () => {
                 if (!dlg.querySelector("#wsOk").checked) { dlg.querySelector("#wsErr").textContent = t("week.err.certify"); return; }
                 const res = Store.sendWeek(year, week);
@@ -160,6 +200,7 @@ const ValidationPage = (() => {
             (canLock && (r.status === "locked" || r.status === "sent") ? '<button type="button" class="button" data-wd="lock:return">' + UI.icon("undo") +
                 E(t(r.status === "locked" ? "week.reopen" : "week.return")) + "</button>" : "") +
             "</div>", dlg => {
+            wireDays(dlg);
             dlg.querySelectorAll("[data-wd]").forEach(b => b.addEventListener("click", () => {
                 const [kind, decision] = b.dataset.wd.split(":");
                 const comment = (dlg.querySelector("#wdComment") || {}).value || "";
