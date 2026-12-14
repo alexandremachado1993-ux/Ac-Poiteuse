@@ -12,6 +12,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const tz=doc.querySelector("#login .login-tz");
  eq(/^(.+ · )?UTC[+−]\d{1,2}(:\d\d)?$/.test(tz.textContent),true,"time zone line: zone and UTC offset");
  eq(tz.previousElementSibling===clk()&&tz.nextElementSibling.classList.contains("login-date"),true,"time zone sits between the time and the date");
+ eq(/\.login-side \.login-date \{[^}]*capitalize/.test(fs.readFileSync(path+"css/style.css","utf8")),false,"4.7.55: the sign-in date is not title-cased (month stays lowercase)");
  const s1=sec().textContent;await sleep(1250);
  eq(sec().textContent!==s1,true,"seconds tick on the sign-in screen");
  // signing in stops the ticking

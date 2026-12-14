@@ -1,0 +1,41 @@
+/* 4.7.55: week validation window - each day unfolds its lines (client, colours of the clock, paid / unpaid). */
+const {JSDOM}=require("jsdom");const fs=require("fs");const path=require("path").join(__dirname,"..")+"/";
+let ok=0,ko=0;const eq=(a,b,m)=>{JSON.stringify(a)===JSON.stringify(b)?ok++:(ko++,console.log("FAIL",m,"got",JSON.stringify(a).slice(0,260),"expected",JSON.stringify(b)))};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{try{
+const html=fs.readFileSync(path+"index.html","utf8").replace(/<script src="([^"]+)"( defer)?><\/script>/g,(m,s)=>"<script>"+fs.readFileSync(path+s,"utf8")+"\n//# sourceURL="+s+"</script>");
+const dom=new JSDOM(html,{runScripts:"dangerously",url:"https://example.netlify.app/index.html",pretendToBeVisual:true,
+ beforeParse(w){w.TextEncoder=require("util").TextEncoder;Object.defineProperty(w,"crypto",{value:require("crypto").webcrypto});Object.defineProperty(w.navigator,"language",{value:"fr-FR"});w.confirm=()=>true;w.alert=()=>{};w.scrollTo=()=>{};
+  w.HTMLDialogElement&&(w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute("open","")});}});
+const w=dom.window,doc=w.document;await sleep(50);
+w.eval('for (const n of ["Store","Utils","ValidationPage","Segments"]) window[n]=eval(n);');
+const S=w.Store,T=(d,h)=>new Date(d+"T"+h+":00").getTime();
+const id=n=>S.users().find(u=>u.name.includes(n)).id;
+S.setCurrentUser(id("Yann"));const cid=S.addClient({name:"Atelier Démo B"}).client.id;
+S.setCurrentUser(id("Alexandre"));
+const add=(d,a,b,c,x)=>S.addEntry(Object.assign({category:c,start:T(d,a),end:T(d,b)},x||{}));
+add("2026-11-23","07:53","12:10","travel");add("2026-11-23","12:10","13:20","lunch");add("2026-11-23","13:20","18:18","work",{clientId:cid,line:"Ligne 1",note:"réglage"});
+add("2026-11-25","07:30","12:00","work");add("2026-11-25","12:00","12:45","break");
+S.sendWeek(2026,48);
+const rec=S.weekValidations().find(x=>x.week===48);
+S.setCurrentUser(id("Enrique"));w.ValidationPage.openDetail(rec.id);
+const q=s=>[].slice.call(doc.querySelectorAll(s));
+eq([q(".wkd-day").length,q(".wkd-toggle").length,q(".wkd-sub[hidden]").length],[7,2,2],"7 days, 2 with lines, all folded");
+eq(q(".wkd-toggle")[0].getAttribute("aria-expanded"),"false","button announces the folded state");
+q(".wkd-toggle")[0].click();
+eq([q(".wkd-sub:not([hidden])").length,q(".wkd-toggle")[0].getAttribute("aria-expanded")],[1,"true"],"clicking a day unfolds its lines");
+const sub=q(".wkd-sub")[0].textContent;
+eq([sub.includes("Atelier Démo B"),sub.includes("Ligne 1"),sub.includes("réglage")],[true,true,true],"client, line and note are shown");
+eq([sub.includes("07:53 – 12:10"),sub.includes("4 h 17"),sub.includes("non payé")],[true,true,true],"time range, duration from the shown times, unpaid lunch");
+const dots=q(".wkd-sub:not([hidden]) .wkd-dot").map(e=>e.getAttribute("style"));
+const col=k=>w.Segments.category(k).color;
+eq(dots.some(d=>d.includes(col("travel").toLowerCase())||d.toLowerCase().includes(col("travel").toLowerCase())),true,"dot colour = clock colour (travel)");
+eq(q(".wkd-all")[0].dataset.all,"0","one day open: the link still offers 'Tout déplier'");
+q(".wkd-all")[0].click();
+eq([q(".wkd-sub:not([hidden])").length,q(".wkd-all")[0].textContent],[2,"Tout replier"],"'Tout déplier' opens every day with lines");
+q(".wkd-all")[0].click();
+eq([q(".wkd-sub:not([hidden])").length,q(".wkd-all")[0].textContent],[0,"Tout déplier"],"'Tout replier' folds everything");
+q(".wkd-all")[0].click();
+eq(q(".wkd-sum").map(e=>e.textContent.replace(/\s/g,"")).length,2,"each unfolded day shows its total");
+console.log("OK",ok,"KO",ko);process.exit(ko?1:0);
+}catch(e){console.log("ERR",e.stack);process.exit(1)}})();
