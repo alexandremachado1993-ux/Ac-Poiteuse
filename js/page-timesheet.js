@@ -122,7 +122,8 @@ function makeTimesheet(options) {
             line(t("sheet.l.worked"), Utils.hours(s.worked)) +
             (s.homeDays ? line(t("sheet.l.home", { n: s.homeDays }), Utils.hours(s.homeHours), "indent") : "") +
             (cr.leave > 0 ? line(t("sheet.l.leave", { day: Utils.hours(o.dayHours) }), "+" + Utils.hours(cr.leave), "indent") : "") +
-            (cr.timeOff > 0 ? line(t("sheet.l.timeOff", { day: Utils.hours(o.dayHours) }), "+" + Utils.hours(cr.timeOff), "indent") : "") +
+            (cr.timeOff - cr.timeOffHours > 0.004 ? line(t("sheet.l.timeOff", { day: Utils.hours(o.dayHours) }), "+" + Utils.hours(cr.timeOff - cr.timeOffHours), "indent") : "") +
+            (cr.timeOffHours > 0 ? line(t("sheet.l.timeOffHours"), "+" + Utils.hours(cr.timeOffHours), "indent") : "") +
             (cr.holiday > 0 ? line(t("sheet.l.holiday", { day: Utils.hours(o.dayHours) }), "+" + Utils.hours(cr.holiday), "indent") : "") +
             row("<strong>" + E(t("sheet.done")) + "</strong>", "<strong>" + Utils.hours(s.done) + "</strong>") +
             ((s.overtime.h25 || s.overtime.h50)

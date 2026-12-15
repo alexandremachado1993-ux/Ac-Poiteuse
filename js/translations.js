@@ -601,6 +601,7 @@ const TRANSLATIONS = {
     "sheet.l.breaks": ["Pauses non comptées", "Breaks not counted", "Pausas no contadas", "Nicht gezählte Pausen"],
     "sheet.l.worked": ["Heures travaillées", "Hours worked", "Horas trabajadas", "Gearbeitete Stunden"],
     "sheet.l.leave": ["Jours de congé (× {day})", "Leave days (× {day})", "Días de vacaciones (× {day})", "Urlaubstage (× {day})"],
+    "sheet.l.timeOffHours": ["Récupération en heures", "Time off in hours", "Recuperación en horas", "Ausgleich in Stunden"],
     "sheet.l.timeOff": ["Jours de récupération (× {day})", "Time-off days (× {day})", "Días de recuperación (× {day})", "Ausgleichstage (× {day})"],
     "sheet.l.holiday": ["Jours fériés (× {day})", "Public holidays (× {day})", "Festivos (× {day})", "Feiertage (× {day})"],
     "sheet.timeOffInfo": ["Les {value} de récupération sont ajoutées à la semaine et retirées du solde d'heures à récupérer.", "The {value} of time off are added to the week and taken from the time-off balance.", "Las {value} de recuperación se suman a la semana y se restan del saldo de horas a recuperar.", "Die {value} Ausgleich werden der Woche gutgeschrieben und vom Ausgleichssaldo abgezogen."],

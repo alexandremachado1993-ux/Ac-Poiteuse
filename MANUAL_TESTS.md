@@ -329,3 +329,13 @@ interface (language selector on the sign-in screen).
 2. Approve a one-day recovery without hours: the whole day (7 h 48) is credited, as before.
 3. À valider > Congés with a pending request, on a phone and a tablet: the "Décider" button stays visible on the right while the table scrolls.
 4. Check the leave balance of the same person: recoveries taken are unchanged (they already used the hours).
+5. (4.7.56) A week sent before the fix: the line in À valider and in the home inbox shows the same hours as the window (no old figure).
+6. (4.7.56) Timesheet, same week: the Thursday bar is hatched 0 h 06 (not a full day); the summary has a line "Récupération en heures +0 h 06" and no "Jours de récupération" line; the annual target counts 0 h 06, not 7 h 48.
+
+## AD. Phone home page and rest alerts (4.7.57)
+
+1. Phone (360 to 430 px), technician account that still has the "Pour démarrer" card: touch "Tout voir ›". The list opens and the tiles below (Semaine en cours, Heures majorées…) move down; nothing is hidden behind the list. Touch again: they move back. Turn the phone sideways and back: still no overlap.
+2. Forget to stop the clock one evening (or enter a day ending 20:00 then a day starting 06:59). The "Repos insuffisant" notification reads "10 h 59", never "10 h 60"; with a rest of 10 h 05 it reads "10 h 05".
+3. Close the app completely and open it again (and reload the page) several times during the day: the same "Repos insuffisant" notification is not received again. A new one comes only for a new day or a new week.
+4. Same check for the "plus de 48 h" alert: once per week, not at each reopening.
+5. Install the update on a phone that already holds several identical "Repos insuffisant" notifications (and the same for the team lead, quality and the director): after the first opening, each person has a single copy of each alert, nothing new arrives at the same time, and an alert of another day is still there.

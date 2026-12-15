@@ -197,5 +197,5 @@ const Layout = (() => {
         });
     }
 
-    return { prefs, save, arrange, saveFrom, grid, wireGrid, sortable, pack, isDragging: () => dragging };
+    return { prefs, save, arrange, saveFrom, grid, wireGrid, wirePack, sortable, pack, isDragging: () => dragging };
 })();

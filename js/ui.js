@@ -162,18 +162,18 @@ const UI = (() => {
     }
 
     /* Week bars of a sheet (Segments.weekSheet): one column per day, stacked by
-       activity; credited days (holiday, leave, time off) hatched at dayHours. */
+       activity; credited days (holiday, leave, time off) hatched at their credit (dayHours, or the hours of a partial recovery). */
     function weekBars(sheet, opts) {
         const o = opts || {};
         const today = Utils.isoLocal(Date.now());
-        const dayHours = Store.org().dayHours;
+        const perDay = Hours.weekCredits(sheet.year, sheet.week, sheet).perDay;   /* 4.7.55: same credit as the week total (hours of a partial recovery, weekend rule) */
         const cols = Hours.DAYS.map((key, i) => {
             const j = sheet.days[key];
             const iso = Hours.isoDayOf(sheet.year, sheet.week, i);
             const by = (j && j.summary && j.summary.byCategory) || {};
             const holiday = Holidays.isHoliday(Utils.utcDate(iso));
             const absences = Store.absencesOn(iso).filter(a => a.type === "paid_leave" || a.type === "time_off" || FamilyEvents.isCredited(a));
-            const credited = holiday || absences.length ? dayHours : 0;
+            const credited = perDay[iso] || 0;
             const max = o.max || 11;
             const segs = Segments.CATEGORIES.filter(c => c.key !== "lunch" && c.key !== "break" && by[c.key] > 0)
                 .map(c => '<span style="height:' + Math.min(100, by[c.key] / 3600000 / max * 100).toFixed(1) + "%;background:" + c.color + '"></span>').join("") +

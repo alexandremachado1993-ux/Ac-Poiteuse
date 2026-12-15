@@ -3,6 +3,26 @@
 The consolidation mission was requested as "V2.7". Version 2.7.0 already existed (company colours, responsive
 tabs), so the consolidation was numbered **2.8**. Dates are written day/month/year.
 
+## 4.7.57 - Phone home page, rest alert wording, alerts sent twice
+
+Three defects reported from a phone (iPhone, 15/12/2026), each fixed everywhere it appears:
+
+- **Home page on a phone: the "Pour démarrer" card covered the tiles below it** once opened with "Tout voir". The card is added after the masonry grid has been wired, so its height was never observed and the tiles below kept their old position. `Layout.wirePack` is now exported and called right after the card is inserted (`page-dashboard.js`); tested at 360, 375, 390, 430 and 820 px, closed / open / closed again, no overlap.
+- **"10 h 60" in the "Repos insuffisant" notification.** The minutes were rounded on their own (`Math.round((gap % H) / 60000)`), so 10 h 59 min 30 s printed 10 h 60. Hours and minutes now both come from the same whole number of minutes (truncated, so the text never reaches the limit it says was missed), with two digits for the minutes (`10 h 05`). The other rest alerts (35 h, 48 h) already printed whole hours only.
+- **The same "repos insuffisant" alert came back at noon.** `normaliseUserData` rebuilt each person's data keeping only settings, entries, requests and two import fields, so the "already told" lists `restSent` (11 h / 35 h / 48 h rest alerts) and `weekOverSent` (week-over-limit alerts) were erased at every load: closing and reopening the app, or the phone reloading the page, sent each alert again. Both lists are now kept. The other once-only alerts (year-end carry-over, year-end payment, leave reminders) look in the stored notifications or on the request itself, so they were not affected.
+- **Copies already received disappear with this version.** When the data is read (opening the app, restoring a backup), the repeated rest / 48 h / week-over-limit alerts are merged: one copy is kept per person, for every profile (technician, team lead, quality, director), the oldest, shown as read if any copy was read. Another day's or another week's alert is never touched. Because the "already told" memory is empty on the first start after the update, `checkRest` / `checkWeekOver` also look for an existing identical alert before sending, so nothing new is sent at that first start.
+- Tests: `tests/rest-start-4-7-57.js` (14 checks: 10 h 59 min 30 s reads 10 h 59 in the 4 languages, and the alert is not repeated after a restart; both checks fail on the 4.7.56 code).
+
+## 4.7.56 - Partial recovery: every place that reads the credit
+
+Follow-up of the 4.7.55 fix (the 49 h 46 was still visible in a list). Everything that reads the credit of a day without clocking now follows the same rule (a recovery entered in hours is worth those hours, never more than the day):
+
+- Lists of weeks to validate (À valider, home page inbox) showed the hours **stored when the week was sent** (`r.done`), so a week sent before the fix still read 49 h 46 while its window said 42 h 04. They now recompute with `ValidationPage.doneOf(r)`.
+- Week bars (`UI.weekBars`, used by the clock page, the home page and the timesheet) hatched a whole day for any absence; they now use `Hours.weekCredits(...).perDay`, the same figure as the week total (this also makes them follow the weekdays-only and hire-date rules).
+- Annual target (`Hours.hoursBetween` / `yearProgress`) credited a whole day per recovery day; it now credits the hours.
+- Timesheet page: the "Jours de récupération (× 7 h 48)" line no longer carries a partial recovery; a new line "Récupération en heures" does (`sheet.l.timeOffHours`).
+- `weekCredits` returns `timeOffHours` and `perDay`; one helper `exactTimeOff` for the week and the year.
+
 ## 4.7.55 - Sign-in date, timesheet export, day detail, partial recovery
 
 - Timesheet export (HTML file, PDF and printout share `Exports.documentHtml`; Excel and CSV unchanged). Layout "A + D" validated on mock-up: one title and the **state of the week** (existing status + validator name), identity block (employee / week / period), synthesis in two cards (hours of the week, goal and result) with an optional "premiums and counters" card, recap per day with a **Pauses** column and a **Total** row, detail **grouped by day** with the day total and a "Total travaillé" row, empty columns (Client, Line, Note, Origin) hidden and announced in a note. No signature box.

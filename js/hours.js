@@ -32,7 +32,8 @@
      deducted and shown in the summary: clocked − lunch − breaks =
      counted.
    - Time off taken = dayHours per credited (not holiday) day
-     of approved time off, deducted from the total balance.
+     of approved time off (or its hours when entered in hours, 4.9.1),
+     deducted from the total balance.
    - Only COMPLETED weeks count (known on Sunday evening).
    - Night-worker thresholds (agreement art. 108): information only.
    - A week belongs to the month of its Thursday.
@@ -96,11 +97,15 @@ const Hours = (() => {
     /* 4.7.11: a family-event day of the convention (no loss of pay) is credited like paid leave, without touching the leave balance */
     const creditedAbsences = iso => Store.absencesOn(iso).filter(a => a.type === "paid_leave" || a.type === "time_off" || FamilyEvents.isCredited(a));
 
+    /* 4.7.55: a day whose absences are ALL time off entered in hours (register column, 0.1 = six minutes) is worth those hours,
+       never more than `cap` (the day or the half day); 0 when the day is not in that case. Same rule as timeOffTaken. */
+    const exactTimeOff = (abs, cap) => abs.length && abs.every(a => a.type === "time_off" && a.hours > 0) ? Math.min(abs.reduce((n, a) => n + a.hours, 0), cap) : 0;
+
     /* Credited days of a week (2.5): holidays and approved
-       leave / time off, each worth dayHours. */
+       leave / time off, each worth dayHours (time off entered in hours: those hours). `perDay` = credit of each day (bars). */
     function weekCredits(year, week, sheet) {
         const o = Store.org();
-        const out = { holiday: 0, leave: 0, timeOff: 0, days: 0, workedDays: 0, beforeHire: 0 };
+        const out = { holiday: 0, leave: 0, timeOff: 0, timeOffHours: 0, days: 0, workedDays: 0, beforeHire: 0, perDay: {} };
         const hire = (Store.profile() || {}).hireDate || "";   /* 4.1.7: nothing counts before the hire date */
         for (let i = 0; i < 7; i++) {
             const iso = isoDayOf(year, week, i);
@@ -111,7 +116,7 @@ const Hours = (() => {
                 continue;
             }
             if (isHolidayIso(iso)) {
-                if (!weekend || (o.weekendHolidays && !o.creditWeekdaysOnly)) { out.holiday += o.dayHours; out.days += 1; }
+                if (!weekend || (o.weekendHolidays && !o.creditWeekdaysOnly)) { out.holiday += o.dayHours; out.days += 1; out.perDay[iso] = o.dayHours; }
                 continue;
             }
             if (weekend && o.creditWeekdaysOnly) continue;   /* 3.0: 39 h ÷ 5, Monday → Friday (register "OK") */
@@ -120,12 +125,13 @@ const Hours = (() => {
             if (!abs.length) continue;
             if (worked > 0) out.workedDays += 1;   /* urgent call-out: the day stays credited (10/11/2026) */
             const share = abs.every(a => a.half === "am" || a.half === "pm") ? 0.5 : 1;   /* 3.0: half day */
-            if (abs.some(a => a.type === "paid_leave" || a.type === "family_event")) out.leave += o.dayHours * share;
+            if (abs.some(a => a.type === "paid_leave" || a.type === "family_event")) { out.leave += o.dayHours * share; out.perDay[iso] = o.dayHours * share; }
             else {
-                /* 4.7.55: a recovery imported in hours (register column, 0.1 = six minutes) credits those hours, as timeOffTaken does */
-                const exact = abs.every(a => a.hours > 0) ? abs.reduce((n, a) => n + a.hours, 0) : 0;
-                out.timeOff += exact > 0 ? Math.min(exact, o.dayHours * share) : o.dayHours * share;
-                if (exact > 0) out.partial = (out.partial || []).concat({ iso, hours: Math.min(exact, o.dayHours * share) });
+                /* 4.7.55: a recovery imported in hours credits those hours, as timeOffTaken does */
+                const exact = exactTimeOff(abs, o.dayHours * share), amount = exact > 0 ? exact : o.dayHours * share;
+                out.timeOff += amount;
+                out.perDay[iso] = amount;
+                if (exact > 0) { out.timeOffHours += exact; out.partial = (out.partial || []).concat({ iso, hours: exact }); }
             }
             out.days += share;
         }
@@ -675,7 +681,7 @@ const Hours = (() => {
             if (!abs.length) continue;
             const share = abs.every(a => a.startDate === a.endDate && (a.half === "am" || a.half === "pm")) ? 0.5 : 1;
             const kind = abs.map(a => TARGET_ABSENCE_KEYS[a.type]).filter(Boolean)[0] || "other";
-            out[kind] += dayH * share;
+            out[kind] += kind === "timeOff" && exactTimeOff(abs, dayH * share) > 0 ? exactTimeOff(abs, dayH * share) : dayH * share;
         }
         out.assimilated = out.holiday + out.leave + out.timeOff + out.other;
         return out;

@@ -224,8 +224,37 @@ const Store = (() => {
             requests: raw && Array.isArray(raw.requests) ? raw.requests.map(r => Object.assign({ history: [] }, r,
                 r.status === "pending" ? { status: "pending_lead" } : {})) : [],
             lastBackupAt: (raw && raw.lastBackupAt) || null,
-            lastImport: raw && raw.lastImport && typeof raw.lastImport === "object" ? raw.lastImport : null   /* 4.5.1: last Excel register import */
+            lastImport: raw && raw.lastImport && typeof raw.lastImport === "object" ? raw.lastImport : null,   /* 4.5.1: last Excel register import */
+            /* 4.7.57: "already told" memories of the rest / 48 h alerts: dropped at every load, the same alert came back each time the app was reopened */
+            restSent: raw && Array.isArray(raw.restSent) ? raw.restSent : [],
+            weekOverSent: raw && Array.isArray(raw.weekOverSent) ? raw.weekOverSent : []
         };
+    }
+
+    /* 4.7.57: identity of a rest / week-over-limit alert, whoever receives it: the same alert for the same person and the same day or week
+       (the week is taken from the date the alert was written, so a week number of another year never matches).
+       Used to remove the copies sent by older versions (the "already told" memory was lost at every restart) and to stay silent when one exists. */
+    function alertKey(n) {
+        if (!n || !n.type || !n.params) return "";
+        const at = new Date(n.at), p = n.params;
+        if (isNaN(at.getTime())) return "";
+        const monday = new Date(at.getFullYear(), at.getMonth(), at.getDate() - ((at.getDay() + 6) % 7));
+        if (n.type === "clock.rest11") return "r11|" + p.name + "|" + p.date;
+        if (n.type === "clock.rest35" || n.type === "clock.rest48") return n.type + "|" + p.name + "|" + p.week + "|" + at.getFullYear();
+        if (n.type.indexOf("clock.weekOver") === 0) return "over|" + p.name + "|" + monday.getTime();
+        return "";
+    }
+
+    function dedupeAlerts(list) {
+        const first = {}, out = [];
+        (list || []).slice().sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0).forEach(n => {
+            const k = alertKey(n);
+            if (!k) { out.push(n); return; }
+            const id = n.userId + "|" + k;
+            if (first[id]) { first[id].read = first[id].read || !!n.read; return; }   /* the oldest copy stays; it is read if any copy was */
+            first[id] = n; out.push(n);
+        });
+        return out.length === (list || []).length ? list : out;
     }
 
     function normalise(raw) {
@@ -236,6 +265,7 @@ const Store = (() => {
         out.deviceId = raw.deviceId || out.deviceId;
         out.sections = Array.isArray(raw.sections) && raw.sections.length ? raw.sections : out.sections;
         COLLECTIONS.forEach(k => { out[k] = Array.isArray(raw[k]) ? raw[k] : []; });
+        out.notifications = dedupeAlerts(out.notifications);   /* 4.7.57: copies of the same rest alert sent by older versions */
         /* 4.8: gross hourly rate of a person, DATED like the contracts: rates[userId] = [{ from, rate }] (a single number of the first 4.8 builds becomes one open-ended rate) */
         out.rates = {};
         if (raw.rates && typeof raw.rates === "object" && !Array.isArray(raw.rates)) Object.keys(raw.rates).forEach(id => {
@@ -1993,6 +2023,8 @@ const Store = (() => {
         }
         sent.push(key);
         if (sent.length > 8) sent.splice(0, sent.length - 8);
+        const probe = { type: "clock.weekOver", params: { name: me.name }, at: new Date(now).toISOString() };
+        if (d().notifications.some(n => alertKey(n) && alertKey(n) === alertKey(probe))) { save(); notify(); return; }   /* 4.7.57: already told before the memory was kept */
         log("clock.weekOver", current, null, { week: key, hours: Math.round(s.done * 100) / 100, left });
         notifyUsers(watchersOf(current), left === 0 ? "clock.weekOver.none" : left === 1 ? "clock.weekOver.one" : "clock.weekOver.many",
             { name: me.name, limit: String(base), days: String(left) });
@@ -2045,6 +2077,9 @@ const Store = (() => {
             if (sent.indexOf(key) >= 0) return;
             changed = true;
             sent.push(key); if (sent.length > 40) sent.splice(0, sent.length - 40);
+            /* 4.7.57: the person already holds this alert (told before the memory was kept): remember it, say nothing */
+            const probe = { type, params: Object.assign({ name: me.name }, params), at: new Date(now).toISOString() };
+            if (d().notifications.some(n => n.userId === current && alertKey(n) && alertKey(n) === alertKey(probe))) return;
             log(type === "clock.rest11" ? "clock.rest11" : type === "clock.rest35" ? "clock.rest35" : "clock.rest48", current, null, Object.assign({ key }, params));
             const who = watchersOf(current).concat([current]);
             notifyUsers(who, type, Object.assign({ name: me.name }, params), "", true);
@@ -2058,7 +2093,7 @@ const Store = (() => {
             if (first && before.length) {
                 const gap = first.start - before[before.length - 1].end;
                 if (gap >= 0 && gap < o.restDailyHours * H)
-                    tell("r11-" + Utils.isoLocal(today), "clock.rest11", { date: Utils.dateDmy(Utils.isoLocal(today)), hours: String(Math.floor(gap / H)), min: String(Math.round((gap % H) / 60000)), limit: String(o.restDailyHours) });
+                    tell("r11-" + Utils.isoLocal(today), "clock.rest11", { date: Utils.dateDmy(Utils.isoLocal(today)), hours: String(Math.floor(gap / 3600000)), min: String(Math.floor(gap / 60000) % 60).padStart(2, "0"), limit: String(o.restDailyHours) });
             }
         }
         /* 35 h: last completed week (checked from the first activity of the following week) */

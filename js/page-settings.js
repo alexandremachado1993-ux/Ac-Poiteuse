@@ -16,7 +16,7 @@ const SettingsPage = (() => {
 
     const E = Utils.escape;
     const t = I18n.t;
-    const APP_VERSION = "4.7.55";
+    const APP_VERSION = "4.7.57";
     let root = null;
     let tab = "profile";
 

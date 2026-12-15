@@ -387,7 +387,7 @@ const DashboardPage = (() => {
 
         /* ---- things to do (inbox) ---- */
         const items = weeks.map(r => inboxItem("send", "#801F35", t(r.status === "sent" ? "dash.in.weekReview" : "dash.in.weekLock"),
-                nameOf(r.userId) + " · " + t("week.titleShort", { week: r.week, dates: "" }).trim() + " · " + Utils.hours(r.done || 0), ago(r.sentAt),
+                nameOf(r.userId) + " · " + t("week.titleShort", { week: r.week, dates: "" }).trim() + " · " + Utils.hours(ValidationPage.doneOf(r)), ago(r.sentAt),
                 '<button type="button" class="button mini primary" data-week="' + E(r.id) + '">' + E(t("week.open")) + "</button>"))
             .concat(pending.slice(0, 6).map(r => inboxItem("calendar", r.type === "time_off" ? "#0D9488" : "#2563EB",
                 t(decides ? "dash.in.leaveDecide" : "dash.in.leaveReview"), r.userName + " — " + t(TYPE_KEYS[r.type] || "leave.type.other") + " · " +
@@ -566,6 +566,7 @@ const DashboardPage = (() => {
             card.classList.add("compact");
             card.querySelector(".between").insertAdjacentHTML("beforeend", '<button type="button" class="start-toggle" aria-expanded="false">' + E(t("dash.seeAll")) + " &rsaquo;</button>");
             card.querySelector(".start-toggle").addEventListener("click", ev => { const open = card.classList.toggle("open"); ev.currentTarget.setAttribute("aria-expanded", String(open)); });
+            Layout.wirePack(root);   /* 4.7.57: the card was added after the grid was wired: observe it, so opening it moves the blocks below */
         } else { const head = root.querySelector(".page-header"); if (head) head.insertAdjacentHTML("afterend", startHtml); else root.insertAdjacentHTML("afterbegin", startHtml); }
         Welcome.wireStart(root, render);
         /* 4.7.18: phone - "Customise" and the shortcuts go under the tiles (the clock block comes first) */

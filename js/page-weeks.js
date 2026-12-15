@@ -233,10 +233,18 @@ const ValidationPage = (() => {
     }
     const waitingCount = () => waiting().length + leaveWaiting().length;
 
+    /* 4.7.55: hours of a week as the detail window computes them now. The figure stored when the week was sent
+       (r.done) can come from an older calculation (49 h 46 for 41 h 58 + a 6 minute recovery), so lists show this one. */
+    function doneOf(r) {
+        try {
+            return Store.withUser(r.userId, () => Hours.weekSummary(Segments.weekSheet(r.year, r.week, Store.entries(), Store.settings(), Date.now())).done);
+        } catch (e) { return r.done || 0; }
+    }
+
     function itemHtml(r, action) {
         return '<li><span class="inbox-icon" style="--c:' + (r.status === "locked" ? "#15803D" : r.status === "returned" ? "#B91C1C" : "#801F35") + '">' + UI.icon(r.status === "locked" ? "lock" : "send") + "</span>" +
             '<span class="inbox-text"><strong>' + E(nameOf(r.userId)) + "</strong> · " + E(t("week.titleShort", { week: r.week, dates: datesOf(r.year, r.week) })) +
-            "<br>" + E(t("week.total", { done: Utils.hours(r.done || 0) })) + " " + badgeOf(r) + "</span>" +
+            "<br>" + E(t("week.total", { done: Utils.hours(doneOf(r)) })) + " " + badgeOf(r) + "</span>" +
             '<span class="actions"><button type="button" class="button ' + (action ? "primary" : "") + ' mini" data-open-week="' + E(r.id) + '">' + E(t(action ? "week.open" : "week.see")) + "</button></span></li>";
     }
 
@@ -305,5 +313,5 @@ const ValidationPage = (() => {
         if (root) render();
     }
 
-    return { init, render, setTab, getTab: () => tab, openSend, openDetail, flowHtml, badgeOf, statusOf, waitingCount, waiting, leaveWaiting };
+    return { init, render, setTab, getTab: () => tab, openSend, openDetail, flowHtml, badgeOf, statusOf, waitingCount, waiting, leaveWaiting, doneOf };
 })();

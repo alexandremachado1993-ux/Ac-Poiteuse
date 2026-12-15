@@ -474,3 +474,17 @@ them would change the behaviour, the appearance or the compatibility with existi
 ## Credits without clocking and the week total (4.7.55)
 
 `Hours.weekCredits(year, week, sheet)` returns `holiday`, `leave`, `timeOff` (hours), `total`, `days`, and `partial` (list of `{iso, hours}`). A day with approved `time_off` requests that ALL carry `hours > 0` credits those hours, capped at `dayHours x share`; any other credited absence still credits `dayHours x share`. This matches `timeOffTaken`, which already used `r.hours` (register column, 4.9.1). `weekSummary.done = worked + credits.total`, so the register overtime counters (based on worked hours) are unchanged. `ValidationPage.creditLine(credits)` prints the explanation under the table of the week window. Leave tables (`requestsTable`) put the actions in a `.req-act` cell, sticky on the right inside `.scroll`.
+
+`weekValidations[].done` is a snapshot taken by `sendWeek`; it is no longer displayed. Lists use `ValidationPage.doneOf(r)` (live `Hours.weekSummary(...).done` for the person of the record, snapshot only as a fallback on error).
+
+Since 4.7.56: `weekCredits` also returns `perDay` (`{iso: hours}`) and `timeOffHours`; `UI.weekBars` reads `perDay`, `hoursBetween` uses the same `exactTimeOff` helper, and the timesheet page shows the hours-only part on its own line.
+
+## Persisted "already told" lists and the masonry grid (4.7.57)
+
+`normaliseUserData` (js/store.js) rebuilds each person's data on every load and keeps only the fields it names: `settings, entries, requests, lastBackupAt, lastImport, restSent, weekOverSent`. Any new per-person field must be added there, or it is lost at the next load. `restSent` / `weekOverSent` hold the keys of the rest and week-over-limit alerts already sent (`r11-<date>`, `r35-<year>-<week>`, `r48-<year>-<week>`; 40 kept), so `checkRest` / `checkWeekOver` stay silent after a restart.
+
+The rest alert text takes `hours` and `min` from one whole number of minutes (`Math.floor(gap / 60000)`, minutes padded to two digits): never round the minutes separately from the hours.
+
+`Layout.pack` / `wirePack` (js/layout.js) size each `.dash-item` of a masonry grid (`grid-row-end: span N`, one ResizeObserver on the children present when it was wired). A block added or grown after `Layout.wireGrid` (the phone "Pour démarrer" card, inserted by `page-dashboard.js`) must call `Layout.wirePack(root)` after being added, otherwise the tiles below overlap it.
+
+`alertKey(n)` / `dedupeAlerts(list)` (js/store.js): identity of a rest (`clock.rest11` by day, `clock.rest35` / `clock.rest48` by week and year) or week-over-limit alert (`clock.weekOver.*` by week of the date it was written), per person and recipient. `normalise` runs `dedupeAlerts` on `notifications` at every load and restore; `checkRest` and `checkWeekOver` skip an alert that already exists. Any new once-only alert needs a key here, or its stored copies are never merged.
