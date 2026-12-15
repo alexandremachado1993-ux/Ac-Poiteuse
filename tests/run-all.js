@@ -33,6 +33,7 @@ const SUITES = [
     ["weeks-4-7-33.js", "4.7.33: period by weeks (= months), campaign payment status", false],
     ["tabs-4-7-34.js", "4.7.34: off-campaign weeks, recovery summary", false],
     ["pay-doc-4-7-37.js", "4.7.37: payment sheet in the campaign export, Export + i in the period card, overtime columns", true],
+    ["rest-start-4-7-57.js", "4.7.57: rest alert 10 h 59 (not 60), alert memory survives a restart", true],
     ["partial-recovery-4-7-55.js", "4.7.55: partial recovery credits its hours, the window explains credited hours", true],
     ["week-day-detail-4-7-55.js", "4.7.55: week validation, each day unfolds its lines (client, clock colours)", true],
     ["export-doc-4-7-55.js", "4.7.55: timesheet export A + D layout (week and month)", true],
